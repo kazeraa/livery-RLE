@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · RLE RANS LOGISTIK EUROPE</title>
+  <meta name="description" content="Workspace RLE untuk mengelola livery, kreator, password, dan identitas klub.">
+  <meta name="theme-color" content="#1c0a33">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%237434e8'/%3E%3Ctext x='24' y='31' text-anchor='middle' font-family='Arial Narrow,Arial' font-size='17' font-weight='700' fill='%23fff'%3ERLE%3C/text%3E%3Cpath d='M11 38h26' stroke='%23e9d5ff' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/dashboard.css">
+</head>
+<body class="dash-page">
+  <a class="skip-link" href="#dashContent">Lewati ke konten dashboard</a>
+  <h1 class="sr-only">RLE Workspace</h1>
+
+  <div class="login-shell" id="loginShell">
+    <aside class="login-aside">
+      <a class="brand login-brand" href="index.html" aria-label="RLE, kembali ke situs">
+        <span class="brand-mark" data-brand-logo aria-hidden="true"><span class="brand-fallback">RLE</span></span>
+        <span class="brand-text">
+          <strong>Rans</strong>
+          <small>Logistik Europe</small>
+        </span>
+      </a>
+      <div class="login-aside-copy">
+        <p class="eyebrow">Garasi RLE</p>
+        <p class="login-aside-title">
+          Semua livery.
+          <span class="serif">Satu meja kerja.</span>
+        </p>
+        <p class="login-aside-lead">
+          Admin mengatur livery, kru, password, dan logo. Member membuka koleksi
+          yang sudah terhubung lewat Discord. Dua peran, dua ruang kerja.
+        </p>
+      </div>
+      <div class="login-truck" id="loginTruck" aria-hidden="true"></div>
+      <div class="login-aside-foot">
+        <span data-slogan>#JAGANAMABAIK</span>
+        <small>RLE · RANS LOGISTIK EUROPE</small>
+      </div>
+    </aside>
+
+    <main class="login-main">
+      <a class="login-back" href="index.html">← Kembali ke situs</a>
+      <div class="login-card">
+        <div class="login-card-brand">
+          <span class="brand-mark brand-mark--sm" data-brand-logo aria-hidden="true"></span>
+          <p>RLE Workspace</p>
+        </div>
+        <h2>Masuk ke garasi</h2>
+        <p class="login-intro">Pilih jalur akses. Admin punya kontrol penuh, member hanya melihat koleksi dan panduan.</p>
+
+        <div class="login-tabs" role="tablist" aria-label="Jenis akun">
+          <button class="login-tab is-active" id="adminTab" type="button" role="tab" aria-selected="true" aria-controls="adminPanel" tabindex="0">Admin</button>
+          <button class="login-tab" id="memberTab" type="button" role="tab" aria-selected="false" aria-controls="memberPanel" tabindex="-1">Member</button>
+        </div>
+
+        <form class="login-form" id="adminPanel" role="tabpanel" aria-labelledby="adminTab" novalidate>
+          <div class="field">
+            <label class="label" for="adminUser">Username admin</label>
+            <input class="input" id="adminUser" name="username" type="text" autocomplete="username" placeholder="admin" required>
+          </div>
+          <div class="field">
+            <label class="label" for="adminPass">Password admin</label>
+            <div class="password-field">
+              <input class="input" id="adminPass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password admin" required>
+              <button class="password-toggle" type="button" data-toggle-password="adminPass" aria-label="Tampilkan password admin"></button>
+            </div>
+          </div>
+          <div class="form-error" id="adminError" role="alert"></div>
+          <button class="btn btn-primary btn-block" type="submit">Masuk sebagai admin</button>
+        </form>
+
+        <form class="login-form" id="memberPanel" role="tabpanel" aria-labelledby="memberTab" novalidate hidden>
+          <div class="field">
+            <label class="label" for="memberHandle">Username Discord</label>
+            <input class="input" id="memberHandle" name="handle" type="text" autocomplete="username" placeholder="contoh: rans" required>
+          </div>
+          <label class="check login-check">
+            <input type="checkbox" id="memberConfirm" name="confirm">
+            <span>Saya sudah bergabung di server Discord RLE dan tidak akan membagikan password livery.</span>
+          </label>
+          <div class="form-error" id="memberError" role="alert"></div>
+          <button class="btn btn-primary btn-block" type="submit">Masuk sebagai member</button>
+          <p class="login-form-note">Member baru sebaiknya masuk lewat alur verifikasi Discord di halaman utama.</p>
+        </form>
+
+        <div class="login-demo">
+          <span class="login-demo-label">Akses demo</span>
+          <p>Admin: <code>admin</code> / <code>jaganamabaik</code>. Ganti password dari menu Branding.</p>
+        </div>
+        <p class="login-storage">Data demo tersimpan di browser ini. Untuk produksi, gunakan server dan Discord OAuth.</p>
+      </div>
+    </main>
+  </div>
+
+  <div class="dash" id="dashApp" hidden>
+    <div class="side-scrim" id="sideScrim" hidden></div>
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi dashboard">
+      <div class="side-head">
+        <a class="brand side-brand" href="index.html" aria-label="RLE, kembali ke situs">
+          <span class="brand-mark" data-brand-logo aria-hidden="true"></span>
+          <span class="brand-text">
+            <strong>Rans</strong>
+            <small>Logistik Europe</small>
+          </span>
+        </a>
+        <button class="side-close" id="sideClose" type="button" aria-label="Tutup navigasi dashboard"></button>
+        <button class="side-collapse" id="sideCollapse" type="button" aria-expanded="true" aria-label="Ciutkan sidebar"></button>
+      </div>
+      <div class="side-profile" id="sideProfile"></div>
+      <nav class="side-nav" id="sideNav"></nav>
+      <div class="side-foot" id="sideFoot"></div>
+    </aside>
+
+    <div class="dash-main">
+      <header class="dash-top">
+        <button class="dash-menu" id="dashMenu" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Buka navigasi dashboard"></button>
+        <div class="top-title">
+          <p id="topEyebrow">Workspace</p>
+          <h2 id="topTitle">Ringkasan</h2>
+        </div>
+        <div class="top-actions">
+          <span class="demo-pill" title="Data disimpan di localStorage browser">Mode demo · data lokal</span>
+          <a class="btn btn-soft btn-sm" href="index.html">Lihat situs</a>
+        </div>
+      </header>
+      <main class="dash-content" id="dashContent" tabindex="-1">
+        <div class="dash-loading" role="status">Menyiapkan workspace…</div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Dashboard membutuhkan JavaScript. Aktifkan JavaScript untuk mengelola livery.</div>
+  </noscript>
+
+  <script src="assets/js/truck.js" defer></script>
+  <script src="assets/js/data.js" defer></script>
+  <script src="assets/js/store.js" defer></script>
+  <script src="assets/js/ui.js" defer></script>
+  <script src="assets/js/dashboard.js" defer></script>
+</body>
+</html>
