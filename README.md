@@ -41,7 +41,8 @@ Password admin bisa diganti dari menu **Branding** di dashboard.
 
 - **Preview livery di 11 truk**: MAN TGX, MAN TGA, Volvo FH, Scania R, Scania S,
   DAF XF, Ford F-MAX, Mercedes Actros, Mercedes Axor, Renault T, dan Iveco S-Way.
-  Truk digambar sebagai SVG inline, jadi livery tetap tampil tanpa file gambar.
+  Setiap model memakai foto unit asli dari game tanpa tint atau filter. Skema pola
+  livery ditampilkan terpisah lewat tombol **Foto / Skema** di modal livery.
 - **Manajemen livery**: tambah, ubah, hapus, pilih truk, pilih pola livery, atur
   status rilis, dan atur password per livery.
 - **Manajemen kru**: tambah, ubah nama, dan hapus kreator. Kreator yang masih
@@ -84,6 +85,8 @@ index.html                  Landing page
 dashboard.html              Login + workspace admin/member
 README.md
 assets/
+  img/
+    trucks/                 Foto unit asli untuk 11 model truk
   css/
     base.css                Token desain, reset, tombol, form, modal, toast
     landing.css             Gaya landing page dan parallax
@@ -91,7 +94,7 @@ assets/
   js/
     data.js                 Data awal: truk, kru, livery, branding
     store.js                State, sesi, CRUD, dan helper localStorage
-    truck.js                Renderer SVG 11 truk dan 6 pola livery
+    truck.js                Foto truk dan renderer skema SVG 11 truk + 6 pola
     ui.js                   Ikon, modal, toast, konfirmasi, alur join
     landing.js              Perilaku landing page
     dashboard.js            Perilaku dashboard admin/member

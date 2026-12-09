@@ -9,17 +9,17 @@
   "use strict";
 
   var TRUCKS = [
-    { id: "man-tgx", brand: "MAN", model: "TGX", full: "MAN TGX", roofY: 48, accent: "#8b5cf6", type: "Cab-over tractor" },
-    { id: "man-tga", brand: "MAN", model: "TGA", full: "MAN TGA", roofY: 66, accent: "#7c5cf6", type: "Cab-over tractor" },
-    { id: "volvo-fh", brand: "Volvo", model: "FH", full: "Volvo FH", roofY: 45, accent: "#6d7cf6", type: "Cab-over tractor" },
-    { id: "scania-r", brand: "Scania", model: "R", full: "Scania R", roofY: 56, accent: "#b15cf6", type: "Cab-over tractor" },
-    { id: "scania-s", brand: "Scania", model: "S", full: "Scania S", roofY: 46, accent: "#c05cf0", type: "Cab-over tractor" },
-    { id: "daf-xf", brand: "DAF", model: "XF", full: "DAF XF", roofY: 52, accent: "#5f6bf2", type: "Cab-over tractor" },
-    { id: "ford-fmax", brand: "Ford", model: "F-MAX", full: "Ford F-MAX", roofY: 50, accent: "#5fa8f2", type: "Cab-over tractor" },
-    { id: "mercedes-actros", brand: "Mercedes", model: "Actros", full: "Mercedes Actros", roofY: 48, accent: "#9d8cf5", type: "Cab-over tractor" },
-    { id: "mercedes-axor", brand: "Mercedes", model: "Axor", full: "Mercedes Axor", roofY: 70, accent: "#b0a2f5", type: "Cab-over tractor" },
-    { id: "renault-t", brand: "Renault", model: "T", full: "Renault T", roofY: 52, accent: "#d08cf0", type: "Cab-over tractor" },
-    { id: "iveco-sway", brand: "Iveco", model: "S-Way", full: "Iveco S-Way", roofY: 50, accent: "#e08cf0", type: "Cab-over tractor" },
+    { id: "man-tgx", brand: "MAN", model: "TGX", full: "MAN TGX", roofY: 48, accent: "#8b5cf6", type: "Cab-over tractor", photo: "assets/img/trucks/man-tgx.jpg" },
+    { id: "man-tga", brand: "MAN", model: "TGA", full: "MAN TGA", roofY: 66, accent: "#7c5cf6", type: "Cab-over tractor", photo: "assets/img/trucks/man-tga.jpg" },
+    { id: "volvo-fh", brand: "Volvo", model: "FH", full: "Volvo FH", roofY: 45, accent: "#6d7cf6", type: "Cab-over tractor", photo: "assets/img/trucks/volvo-fh.jpg" },
+    { id: "scania-r", brand: "Scania", model: "R", full: "Scania R", roofY: 56, accent: "#b15cf6", type: "Cab-over tractor", photo: "assets/img/trucks/scania-r.jpg" },
+    { id: "scania-s", brand: "Scania", model: "S", full: "Scania S", roofY: 46, accent: "#c05cf0", type: "Cab-over tractor", photo: "assets/img/trucks/scania-s.jpg" },
+    { id: "daf-xf", brand: "DAF", model: "XF", full: "DAF XF", roofY: 52, accent: "#5f6bf2", type: "Cab-over tractor", photo: "assets/img/trucks/daf-xf.jpg" },
+    { id: "ford-fmax", brand: "Ford", model: "F-MAX", full: "Ford F-MAX", roofY: 50, accent: "#5fa8f2", type: "Cab-over tractor", photo: "assets/img/trucks/ford-fmax.jpg" },
+    { id: "mercedes-actros", brand: "Mercedes", model: "Actros", full: "Mercedes Actros", roofY: 48, accent: "#9d8cf5", type: "Cab-over tractor", photo: "assets/img/trucks/mercedes-actros.jpg" },
+    { id: "mercedes-axor", brand: "Mercedes", model: "Axor", full: "Mercedes Axor", roofY: 70, accent: "#b0a2f5", type: "Cab-over tractor", photo: "assets/img/trucks/mercedes-axor.jpg" },
+    { id: "renault-t", brand: "Renault", model: "T", full: "Renault T", roofY: 52, accent: "#d08cf0", type: "Cab-over tractor", photo: "assets/img/trucks/renault-t.jpg" },
+    { id: "iveco-sway", brand: "Iveco", model: "S-Way", full: "Iveco S-Way", roofY: 50, accent: "#e08cf0", type: "Cab-over tractor", photo: "assets/img/trucks/iveco-sway.jpg" },
   ];
 
   var CREATORS = [

@@ -309,8 +309,74 @@
     return svg.join("");
   }
 
+  function photo(truck, livery, options) {
+    if (!truck) return "";
+    var opts = options || {};
+    var src = truck.photo || "assets/img/trucks/" + truck.id + ".jpg";
+    var label = truck.full || [truck.brand, truck.model].filter(Boolean).join(" ");
+    var liveryName = (livery && livery.name) || "RLE Signature";
+    var alt = opts.alt != null ? opts.alt : "Foto unit " + label + " untuk livery " + liveryName;
+    var tag = opts.tag
+      ? '<span class="truck-photo-tag"><span>' +
+        esc(truck.brand || "RLE") +
+        "</span><strong>" +
+        esc(truck.model || "") +
+        "</strong></span>"
+      : "";
+    return (
+      '<span class="truck-photo' +
+      (opts.className ? " " + opts.className : "") +
+      '" role="img" aria-label="' +
+      esc(alt) +
+      '">' +
+      '<img class="truck-photo-img" src="' +
+      esc(src) +
+      '" alt="" width="1920" height="893" loading="' +
+      (opts.eager ? "eager" : "lazy") +
+      '" decoding="async">' +
+      '<span class="truck-photo-shade" aria-hidden="true"></span>' +
+      tag +
+      "</span>"
+    );
+  }
+
+  function swatch(livery) {
+    var id = "sw" + (++seq);
+    var colors = {
+      colorA: (livery && livery.colorA) || "#7c3aed",
+      colorB: (livery && livery.colorB) || "#1b0b33",
+      accent: (livery && livery.accent) || "#e9d5ff",
+    };
+    var pattern = (livery && livery.pattern) || "surge";
+    var name = (livery && livery.name) || "RLE Signature";
+    return (
+      '<svg class="livery-swatch-svg" viewBox="0 0 480 152" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
+      esc("Skema pola " + name) +
+      '">' +
+      "<defs>" +
+      '<linearGradient id="' +
+      id +
+      '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="' +
+      colors.colorA +
+      '"/>' +
+      '<stop offset="1" stop-color="' +
+      colors.colorB +
+      '"/>' +
+      "</linearGradient>" +
+      "</defs>" +
+      '<rect width="480" height="152" fill="url(#' +
+      id +
+      ')"/>' +
+      patternMarkup(pattern, colors, { x: 0, y: 0, w: 480, h: 152 }) +
+      "</svg>"
+    );
+  }
+
   window.RLETruck = {
     build: build,
+    photo: photo,
+    swatch: swatch,
     patterns: PATTERNS,
   };
 })();

@@ -21,6 +21,32 @@
     return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : fallback;
   }
 
+  function patternLabel(key) {
+    return (T.patterns && T.patterns[key]) || key || "Surge";
+  }
+
+  function paletteMarkup(livery) {
+    if (!livery) return "";
+    var colors = [
+      safeColor(livery.colorA, "#7c3aed"),
+      safeColor(livery.colorB, "#1b0b33"),
+      safeColor(livery.accent, "#e9d5ff"),
+    ];
+    return (
+      '<span class="palette" aria-label="Palet livery: ' +
+      colors.join(", ") +
+      '">' +
+      colors
+        .map(function (color) {
+          return '<span class="palette-dot" style="background:' + color + '"></span>';
+        })
+        .join("") +
+      '<span class="palette-name">Pola · ' +
+      S.esc(patternLabel(livery.pattern)) +
+      "</span></span>"
+    );
+  }
+
   function $(selector, root) {
     return (root || document).querySelector(selector);
   }
@@ -61,10 +87,14 @@
     var visual = featured || signatureLivery(truck);
     var creator = featured ? S.getCreator(featured.creatorId) : null;
 
-    $("#heroTruck").innerHTML = T.build(truck, visual, {
-      creatorHandle: creator ? creator.handle : "rle",
+    $("#heroTruck").innerHTML = T.photo(truck, visual, {
+      eager: true,
+      tag: true,
+      alt: "Foto unit " + truck.full + " untuk livery " + visual.name,
     });
     $("#heroTruckLabel").textContent = visual.name + " · " + truck.full;
+    var heroPalette = $("#heroPalette");
+    if (heroPalette) heroPalette.innerHTML = paletteMarkup(visual);
     $("#floatChipIcon").innerHTML = UI.icon("truck", 17);
 
     var stats = S.stats();
@@ -85,10 +115,11 @@
     var own = S.sortedLiveries().find(function (livery) {
       return livery.truckId === truck.id;
     });
-    var creator = own ? S.getCreator(own.creatorId) : null;
     var livery = own || signatureLivery(truck);
     return {
-      markup: T.build(truck, livery, { creatorHandle: creator ? creator.handle : "rle" }),
+      markup: T.photo(truck, livery, {
+        alt: "Foto unit " + truck.full + " untuk livery " + livery.name,
+      }),
       livery: livery,
     };
   }
@@ -296,8 +327,13 @@
           " di truk " +
           S.esc(truck.full) +
           '">' +
-          T.build(truck, livery, { creatorHandle: creator ? creator.handle : "" }) +
+          T.photo(truck, livery, {
+            alt: "Foto " + truck.full + " untuk livery " + livery.name,
+          }) +
           "</button>" +
+          '<span class="livery-swatch" aria-hidden="true">' +
+          T.swatch(livery) +
+          "</span>" +
           "</div>" +
           '<div class="livery-body">' +
           '<div class="livery-title-row"><div>' +
@@ -306,7 +342,9 @@
           "</h3>" +
           '<p class="livery-truck">' +
           S.esc(truck.full) +
-          "</p></div></div>" +
+          "</p>" +
+          paletteMarkup(livery) +
+          "</div></div>" +
           '<div class="livery-creator">' +
           '<span class="livery-creator-mark" aria-hidden="true">' +
           S.esc(S.initials(creator ? creator.name : "RLE")) +
@@ -345,11 +383,28 @@
     var reveal = Boolean(revealPassword && canSee);
     currentLivery = livery;
     currentTruckId = selectedTruck ? selectedTruck.id : livery.truckId;
+    var previewMode = "photo";
+
+    function previewMedia(truck, mode) {
+      if (!truck) return "";
+      if (mode === "schematic") {
+        return T.build(truck, livery, { creatorHandle: creator ? creator.handle : "" });
+      }
+      return T.photo(truck, livery, {
+        tag: true,
+        eager: true,
+        alt: "Foto unit " + truck.full + " untuk livery " + livery.name,
+      });
+    }
+
+    function modeLabel(mode) {
+      return mode === "schematic" ? "skema livery" : "foto unit";
+    }
 
     function previewMarkup(truck) {
       if (!truck) return "";
       return (
-        '<div class="showcase-preview" style="--la:' +
+        '<div class="showcase-preview" id="showcasePreview" style="--la:' +
         safeColor(livery.colorA, "#7c3aed") +
         '">' +
         '<div class="showcase-preview-top">' +
@@ -358,15 +413,18 @@
         " " +
         S.esc(truck.brand) +
         "</span>" +
-        '<span class="showcase-index">LIVE PREVIEW</span>' +
+        '<div class="preview-modes" role="group" aria-label="Mode pratinjau">' +
+        '<button class="preview-mode is-active" type="button" data-preview-mode="photo" aria-pressed="true">Foto</button>' +
+        '<button class="preview-mode" type="button" data-preview-mode="schematic" aria-pressed="false">Skema</button>' +
+        "</div>" +
         "</div>" +
         '<div class="showcase-truck" id="showcaseTruck">' +
-        T.build(truck, livery, { creatorHandle: creator ? creator.handle : "" }) +
+        previewMedia(truck, previewMode) +
         "</div>" +
         '<p class="showcase-caption"><span>' +
         S.esc(truck.full) +
         "</span><span>" +
-        S.esc(livery.name) +
+        S.esc(livery.name + " · " + modeLabel(previewMode)) +
         "</span></p>" +
         "</div>"
       );
@@ -464,10 +522,12 @@
       S.esc(S.formatDate(livery.createdAt)) +
       "</span>" +
       '<span class="tag">' +
-      UI.icon("truck", 12) +
-      " 11 model" +
+      UI.icon("palette", 12) +
+      " " +
+      S.esc(patternLabel(livery.pattern)) +
       "</span>" +
       "</div>" +
+      paletteMarkup(livery) +
       '<p class="showcase-note">' +
       (livery.note ? S.esc(livery.note) : "Livery RLE siap dipasang di model truk yang tersedia.") +
       "</p>" +
@@ -486,7 +546,7 @@
       '<div id="showcasePassword">' +
       passwordMarkup(reveal) +
       "</div>" +
-      '<p class="showcase-footnote">Model truk bisa diganti lewat tombol di sebelah kiri. Livery tetap sama.</p>' +
+      '<p class="showcase-footnote">Tab Foto menampilkan unit asli dari game tanpa perubahan warna. Tab Skema menunjukkan pola livery. Model truk bisa diganti lewat tombol di sebelah kiri.</p>' +
       "</div>" +
       "</div>";
 
@@ -498,17 +558,26 @@
       onOpen: function (panel) {
         function refresh() {
           var truck = S.getTruck(currentTruckId);
-          panel.querySelector(".showcase-truck").innerHTML = T.build(truck, livery, {
-            creatorHandle: creator ? creator.handle : "",
-          });
+          var media = panel.querySelector(".showcase-truck");
+          media.innerHTML = previewMedia(truck, previewMode);
           var caption = panel.querySelector(".showcase-caption");
-          caption.innerHTML = "<span>" + S.esc(truck.full) + "</span><span>" + S.esc(livery.name) + "</span>";
+          caption.innerHTML =
+            "<span>" +
+            S.esc(truck.full) +
+            "</span><span>" +
+            S.esc(livery.name + " · " + modeLabel(previewMode)) +
+            "</span>";
           var brandTag = panel.querySelector("#showcaseBrand");
           if (brandTag) brandTag.innerHTML = UI.icon("truck", 12) + " " + S.esc(truck.brand);
           panel.querySelectorAll("[data-showcase-truck]").forEach(function (chip) {
             var active = chip.getAttribute("data-showcase-truck") === currentTruckId;
             chip.classList.toggle("is-active", active);
             chip.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          panel.querySelectorAll("[data-preview-mode]").forEach(function (button) {
+            var active = button.getAttribute("data-preview-mode") === previewMode;
+            button.classList.toggle("is-active", active);
+            button.setAttribute("aria-pressed", active ? "true" : "false");
           });
           var subtitle = panel.closest(".modal").querySelector(".modal-head p");
           if (subtitle) subtitle.textContent = "Dilihat pada " + truck.full;
@@ -518,6 +587,13 @@
           var chip = event.target.closest("[data-showcase-truck]");
           if (chip) {
             currentTruckId = chip.getAttribute("data-showcase-truck");
+            refresh();
+            return;
+          }
+
+          var modeButton = event.target.closest("[data-preview-mode]");
+          if (modeButton) {
+            previewMode = modeButton.getAttribute("data-preview-mode");
             refresh();
             return;
           }
@@ -858,10 +934,6 @@
           renderLiveries();
         },
       });
-    });
-
-    $("#marqueeTrack").addEventListener("animationend", function () {
-      /* keeps the loop in CSS; this listener is intentionally empty for future control */
     });
   }
 

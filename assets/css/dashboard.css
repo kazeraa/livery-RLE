@@ -2512,6 +2512,8 @@
 }
 
 .rules-card {
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   border-radius: 16px;
   color: #f6efff;
@@ -2554,6 +2556,14 @@
   margin-top: 1px;
   flex: 0 0 auto;
   color: var(--violet-300);
+}
+
+.rules-foot {
+  margin-top: auto;
+  padding-top: 16px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #a992c4;
 }
 
 .guide-cta {
@@ -2843,6 +2853,102 @@
   min-height: 42px;
 }
 
+/* ---------------- real truck photos ---------------- */
+
+.login-truck .truck-photo {
+  aspect-ratio: 1.85;
+  border: 1px solid rgba(233, 213, 255, 0.18);
+  border-radius: 18px;
+  box-shadow: 0 34px 60px -40px rgba(0, 0, 0, 0.82);
+}
+
+.login-truck .truck-photo-img {
+  transition: none;
+}
+
+.welcome-art .wa-truck {
+  right: 4%;
+  bottom: 6px;
+  width: 82%;
+  overflow: hidden;
+  border: 1px solid rgba(233, 213, 255, 0.2);
+  border-radius: 12px;
+  box-shadow: 0 22px 40px -26px rgba(0, 0, 0, 0.72);
+  opacity: 1;
+}
+
+.welcome-art .wa-truck .truck-photo {
+  aspect-ratio: 1.9;
+  border-radius: 0;
+}
+
+.welcome-art .wa-truck .truck-photo-tag,
+.welcome-art .wa-truck .truck-photo-shade,
+.fleet-visual .truck-photo-tag,
+.ml-visual .truck-photo-tag {
+  display: none;
+}
+
+.fleet-visual {
+  min-height: 0;
+  aspect-ratio: 1.72;
+  padding: 0;
+  overflow: hidden;
+}
+
+.fleet-visual .truck-photo {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.ml-visual {
+  position: relative;
+  min-height: 0;
+  aspect-ratio: 1.7;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ml-visual > button {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.ml-visual .truck-photo {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.mini-thumb .truck-photo,
+.table-thumb .truck-photo {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 4px;
+}
+
+.mini-thumb .truck-photo-shade,
+.mini-thumb .truck-photo-tag,
+.table-thumb .truck-photo-shade,
+.table-thumb .truck-photo-tag {
+  display: none;
+}
+
+#dashApp .palette-name {
+  color: #6d5b80;
+}
+
+#dashApp .palette-dot {
+  box-shadow: 0 0 0 1px rgba(36, 19, 53, 0.22);
+}
+
+#dashApp .showcase-details > .palette {
+  margin-top: 10px;
+}
+
 /* ---------------- responsive ---------------- */
 
 @media (max-width: 1180px) {
@@ -3029,6 +3135,12 @@
 }
 
 @media (max-width: 760px) {
+  .preview-mode,
+  .truck-chip {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
   .view-head {
     flex-direction: column;
     align-items: flex-start;

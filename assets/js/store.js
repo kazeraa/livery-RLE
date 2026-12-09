@@ -42,10 +42,17 @@
   function normalise(raw) {
     if (!raw || typeof raw !== "object") return makeInitialState();
     var base = makeInitialState();
+    var seedTrucks = {};
+    base.trucks.forEach(function (truck) {
+      seedTrucks[truck.id] = truck;
+    });
+    var trucks = (Array.isArray(raw.trucks) && raw.trucks.length ? raw.trucks : base.trucks).map(function (truck) {
+      return Object.assign({}, seedTrucks[truck.id] || {}, truck);
+    });
     return {
       version: VERSION,
       branding: Object.assign(base.branding, raw.branding && typeof raw.branding === "object" ? raw.branding : {}),
-      trucks: Array.isArray(raw.trucks) && raw.trucks.length ? raw.trucks : base.trucks,
+      trucks: trucks,
       creators: Array.isArray(raw.creators) ? raw.creators : base.creators,
       liveries: Array.isArray(raw.liveries) ? raw.liveries : base.liveries,
       activity: Array.isArray(raw.activity) ? raw.activity : base.activity,

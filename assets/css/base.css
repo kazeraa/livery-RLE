@@ -1093,6 +1093,127 @@ button:disabled,
   filter: drop-shadow(0 24px 22px rgba(0, 0, 0, 0.35));
 }
 
+/* Real truck photos. No colour grade: the in-game scene stays as shot.
+   Only a neutral shade protects captions and tags that sit on top. */
+.truck-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0515;
+  isolation: isolate;
+}
+
+.truck-photo-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 58%;
+  transition: transform 0.55s var(--ease);
+}
+
+.truck-photo-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(9, 4, 17, 0) 54%, rgba(9, 4, 17, 0.62) 100%),
+    radial-gradient(120% 95% at 50% 42%, transparent 58%, rgba(9, 4, 17, 0.32) 100%);
+}
+
+.truck-photo-tag {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(233, 213, 255, 0.22);
+  border-radius: 7px;
+  background: rgba(13, 6, 25, 0.86);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #d8c3f2;
+  text-transform: uppercase;
+}
+
+.truck-photo-tag strong {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f4edff;
+}
+
+.showcase-truck .truck-photo {
+  aspect-ratio: 1.72;
+  border-radius: 12px;
+}
+
+/* Photo / schematic switch used by both livery modals. */
+.preview-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(233, 213, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.preview-mode {
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.preview-mode:hover {
+  color: var(--cream);
+}
+
+.preview-mode.is-active {
+  background: var(--violet-200);
+  color: #1b0b2c;
+}
+
+/* Three-swatch palette used beside livery names. */
+.palette {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.palette-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.palette-name {
+  margin-left: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+  text-transform: uppercase;
+}
+
+.showcase-details .palette-name {
+  display: none;
+}
+
 .showcase-caption {
   position: relative;
   z-index: 2;
