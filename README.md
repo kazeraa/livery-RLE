@@ -41,10 +41,15 @@ Password admin bisa diganti dari menu **Branding** di dashboard.
 
 - **Preview livery di 11 truk**: MAN TGX, MAN TGA, Volvo FH, Scania R, Scania S,
   DAF XF, Ford F-MAX, Mercedes Actros, Mercedes Axor, Renault T, dan Iveco S-Way.
-  Setiap model memakai foto unit asli dari game tanpa tint atau filter. Skema pola
-  livery ditampilkan terpisah lewat tombol **Foto / Skema** di modal livery.
-- **Manajemen livery**: tambah, ubah, hapus, pilih truk, pilih pola livery, atur
-  status rilis, dan atur password per livery.
+  Setiap model memakai foto unit asli dari game tanpa tint atau filter.
+- **Gambar livery dari RLE**: admin mengunggah dua gambar per livery, yaitu gambar
+  pola dan preview hasil akhir. Preview tampil di kartu dan modal sebagai tab
+  **Hasil**, sedangkan gambar pola tampil di tab **Skema**. Keduanya disimpan
+  sebagai data URL yang sudah dikompres di browser. Livery lama tanpa gambar tetap
+  memakai foto unit dan skema SVG sebagai fallback.
+- **Manajemen livery**: tambah, ubah, hapus, pilih truk, unggah gambar pola dan
+  preview, atur status rilis, dan atur password per livery. Livery baru wajib
+  menyertakan gambar pola dan preview.
 - **Manajemen kru**: tambah, ubah nama, dan hapus kreator. Kreator yang masih
   memiliki livery tidak bisa dihapus.
 - **Branding**: unggah logo (disimpan sebagai data URL), ubah slogan, dan atur
@@ -76,6 +81,10 @@ pemberitahuan bahwa admin perlu mengisi URL invite terlebih dahulu.
 - Event perubahan: `rle:change` dan `rle:session` di `document`.
 - Data awal (demo) berisi 8 livery, 5 kru, dan aktivitas contoh. Tanggal dan
   statistik dashboard dihitung dari data yang benar-benar tersimpan.
+- Gambar pola dan preview livery disimpan sebagai data URL di `localStorage`.
+  File asli dibatasi 4 MB, lalu diperkecil dan dikompres di browser sebelum
+  disimpan. Kuota `localStorage` terbatas, jadi gunakan gambar yang ringkas. Jika
+  penyimpanan penuh, hapus livery lama atau reset data demo.
 - **Reset demo** di menu Branding mengembalikan seluruh data ke kondisi awal.
 
 ## Struktur file
@@ -94,7 +103,7 @@ assets/
   js/
     data.js                 Data awal: truk, kru, livery, branding
     store.js                State, sesi, CRUD, dan helper localStorage
-    truck.js                Foto truk dan renderer skema SVG 11 truk + 6 pola
+    truck.js                Foto truk, gambar livery, dan renderer skema SVG fallback
     ui.js                   Ikon, modal, toast, konfirmasi, alur join
     landing.js              Perilaku landing page
     dashboard.js            Perilaku dashboard admin/member

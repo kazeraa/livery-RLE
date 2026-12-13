@@ -27,13 +27,6 @@
     ],
   };
 
-  var PRESETS = [
-    { name: "Violet", a: "#7c3aed", b: "#1b0b33", c: "#e9d5ff" },
-    { name: "Neon", a: "#a855f7", b: "#12051f", c: "#f0abfc" },
-    { name: "Ice", a: "#6d28d9", b: "#0e1a3a", c: "#a5f3fc" },
-    { name: "Amber", a: "#9333ea", b: "#1e0a33", c: "#fde68a" },
-  ];
-
   var ROLES = ["Founder", "Livery artist", "Painter", "Designer", "Moderator", "Studio"];
 
   var currentView = null;
@@ -59,10 +52,6 @@
     return S.esc(value);
   }
 
-  function safeColor(value, fallback) {
-    return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : fallback || "#7c3aed";
-  }
-
   function icon(name, size) {
     return UI.icon(name, size);
   }
@@ -77,46 +66,65 @@
     };
   }
 
-  function truckArt(truck, livery) {
+  function truckArt(truck, livery, options) {
     if (!truck) return "";
-    return T.photo(truck, livery || signatureFor(truck), {
+    return T.photo(truck, livery || signatureFor(truck), Object.assign({
       alt: "Foto unit " + truck.full + (livery ? " untuk livery " + livery.name : ""),
-    });
+    }, options || {}));
   }
 
-  function truckPreview(truck) {
-    if (!truck) return { markup: "", livery: null };
-    var own = S.sortedLiveries().find(function (item) {
-      return item.truckId === truck.id;
+  function liveryArt(truck, livery, options) {
+    if (livery && livery.previewImage) {
+      return T.preview(livery, truck, options);
+    }
+    return truckArt(truck, livery, options);
+  }
+
+  function readLiveryImage(file, options) {
+    return new Promise(function (resolve, reject) {
+      if (!file) {
+        reject(new Error("Pilih file gambar dulu."));
+        return;
+      }
+      if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+        reject(new Error("Format harus PNG, JPG, atau WebP."));
+        return;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        reject(new Error("Ukuran file maksimal 4 MB."));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onerror = function () {
+        reject(new Error("Gagal membaca file gambar."));
+      };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () {
+          reject(new Error("Gambar tidak bisa dibuka."));
+        };
+        img.onload = function () {
+          var maxSide = (options && options.maxSide) || 1200;
+          var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          var data = canvas.toDataURL("image/webp", 0.82);
+          if (data.indexOf("data:image/webp") !== 0) {
+            data = canvas.toDataURL("image/jpeg", 0.82);
+          }
+          resolve(data);
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
     });
-    var livery = own || signatureFor(truck);
-    return { markup: truckArt(truck, own || null), livery: livery };
   }
 
   function patternLabel(key) {
     return (T.patterns && T.patterns[key]) || key || "Surge";
-  }
-
-  function paletteMarkup(livery) {
-    if (!livery) return "";
-    var colors = [
-      safeColor(livery.colorA, "#7c3aed"),
-      safeColor(livery.colorB, "#1b0b33"),
-      safeColor(livery.accent, "#e9d5ff"),
-    ];
-    return (
-      '<span class="palette" aria-label="Palet livery: ' +
-      colors.join(", ") +
-      '">' +
-      colors
-        .map(function (color) {
-          return '<span class="palette-dot" style="background:' + color + '"></span>';
-        })
-        .join("") +
-      '<span class="palette-name">Pola · ' +
-      esc(patternLabel(livery.pattern)) +
-      "</span></span>"
-    );
   }
 
   function errorNode(node, message) {
@@ -750,7 +758,7 @@
       '<span class="wa-slash wa-slash--1"></span><span class="wa-slash wa-slash--2"></span>' +
       '<span class="wa-slash wa-slash--3"></span>' +
       '<div class="wa-truck">' +
-      (featuredTruck ? truckArt(featuredTruck, featured) : "") +
+      (featuredTruck ? liveryArt(featuredTruck, featured) : "") +
       "</div></div></div>";
 
     html +=
@@ -775,7 +783,7 @@
                 '<button class="mini-row" type="button" data-act="open-livery" data-id="' +
                 esc(livery.id) +
                 '"><span class="mini-thumb">' +
-                (truck ? truckArt(truck, livery) : "") +
+                (truck ? liveryArt(truck, livery) : "") +
                 '</span><span><span class="mini-name">' +
                 esc(livery.name) +
                 '</span><span class="mini-meta">' +
@@ -930,7 +938,7 @@
         eyebrow: "Koleksi livery",
         title: "Livery",
         serif: "yang dijual di jalan.",
-        sub: "Tambah, ubah, dan hapus livery. Setiap entri bisa dipratinjau di semua model truk sebelum dipublikasikan.",
+        sub: "Tambah, ubah, dan hapus livery. Unggah gambar pola dan preview hasil akhir untuk setiap entri.",
         actions:
           '<button class="btn btn-outline btn-sm" type="button" data-act="go" data-view="fleet">' +
           icon("truck", 14) +
@@ -984,7 +992,7 @@
             "<tr>" +
             '<td class="cell-livery" data-label="Livery"><div class="livery-cell">' +
             '<span class="table-thumb">' +
-            (truck ? truckArt(truck, livery) : "") +
+            (truck ? liveryArt(truck, livery) : "") +
             "</span>" +
             '<span class="cell-name"><strong>' +
             esc(livery.name) +
@@ -1111,20 +1119,6 @@
       .join("");
   }
 
-  function colorControl(id, label, value) {
-    return (
-      '<label class="color-control" for="' +
-      id +
-      '"><span>' +
-      esc(label) +
-      '</span><input class="color-pick" type="color" id="' +
-      id +
-      '" value="' +
-      safeColor(value) +
-      '"></label>'
-    );
-  }
-
   function openLiveryModal(id) {
     if (!S.state.creators.length) {
       toast("Tambah kru dulu", "Livery harus punya kreator. Tambahkan satu kru sebelum membuat livery.", "error");
@@ -1137,11 +1131,13 @@
       name: "",
       truckId: S.state.trucks[0] ? S.state.trucks[0].id : "",
       creatorId: S.state.creators[0].id,
-      pattern: "surge",
-      colorA: "#7c3aed",
-      colorB: "#1b0b33",
-      accent: "#e9d5ff",
       note: "",
+      patternImage: "",
+      previewImage: "",
+    };
+    var images = {
+      pattern: (editing && editing.patternImage) || "",
+      preview: (editing && editing.previewImage) || "",
     };
 
     var body =
@@ -1159,41 +1155,22 @@
       '<select class="select" id="lvCreator">' +
       creatorOptions(draft.creatorId) +
       "</select></div>" +
-      '<div class="field"><label class="label" for="lvPattern">Pola livery</label>' +
-      '<select class="select" id="lvPattern">' +
-      Object.keys(T.patterns)
-        .map(function (key) {
-          return (
-            '<option value="' +
-            key +
-            '"' +
-            (key === draft.pattern ? " selected" : "") +
-            ">" +
-            esc(T.patterns[key]) +
-            "</option>"
-          );
-        })
-        .join("") +
-      "</select></div>" +
-      '<div class="field"><span class="label">Warna</span><div class="color-grid">' +
-      colorControl("lvColorA", "Utama", draft.colorA) +
-      colorControl("lvColorB", "Bidang", draft.colorB) +
-      colorControl("lvAccent", "Aksen", draft.accent) +
-      '</div><div class="preset-row" style="margin-top:8px">' +
-      PRESETS.map(function (preset, index) {
-        return (
-          '<button class="preset-swatch" type="button" data-preset="' +
-          index +
-          '" style="--p1:' +
-          preset.a +
-          ";--p2:" +
-          preset.b +
-          '"><span class="preset-dot"></span>' +
-          esc(preset.name) +
-          "</button>"
-        );
-      }).join("") +
-      "</div></div>" +
+      '<div class="field"><span class="label">Gambar pola livery</span>' +
+      '<div class="upload-file">' +
+      '<span class="upload-thumb" id="lvPatternThumb">' +
+      '<img id="lvPatternThumbImg" alt="" hidden>' +
+      '<span id="lvPatternThumbEmpty">' +
+      icon("image", 18) +
+      "</span></span>" +
+      '<span class="upload-copy"><strong id="lvPatternName">Belum ada gambar pola</strong>' +
+      "<span>PNG, JPG, atau WebP. Maks 4 MB.</span></span>" +
+      '<button class="btn btn-outline btn-sm" type="button" data-upload-pick="pattern" id="lvPatternPick">' +
+      icon("upload", 13) +
+      " Pilih</button>" +
+      '<button class="btn btn-ghost btn-sm" type="button" data-upload-clear="pattern" id="lvPatternClear" hidden>Hapus</button>' +
+      "</div>" +
+      '<input type="file" id="lvPatternFile" accept="image/png,image/jpeg,image/webp" hidden>' +
+      '<p class="field-note">Wajib untuk livery baru. Gambar pola tampil di tab Skema saat member membuka detail livery.</p></div>' +
       '<div class="field"><label class="label" for="lvPassword">Password livery</label>' +
       '<input class="input" id="lvPassword" type="text" autocomplete="off" value="" placeholder="' +
       (editing ? "Sudah diatur. Isi untuk mengganti." : "Opsional, bisa diatur nanti") +
@@ -1203,7 +1180,7 @@
         : "Bisa dikosongkan dan diatur kemudian lewat tombol kunci.") +
       "</p></div>" +
       '<div class="field"><label class="label" for="lvNote">Catatan</label>' +
-      '<textarea class="textarea" id="lvNote" placeholder="Deskripsi singkat, rute, atau inspirasi warna">' +
+      '<textarea class="textarea" id="lvNote" placeholder="Deskripsi singkat, rute, atau cerita di balik livery">' +
       esc(draft.note || "") +
       "</textarea></div>" +
       '<div class="form-error editor-error" id="lvError" role="alert">' +
@@ -1211,16 +1188,28 @@
       "<span></span></div>" +
       "</div>" +
       '<div class="editor-preview">' +
-      '<div class="editor-preview-frame" id="lvPreview" style="--la:' +
-      safeColor(draft.colorA) +
-      '"></div>' +
-      '<div class="editor-preview-meta"><span>Skema livery</span><strong id="lvPreviewName">' +
-      esc(patternLabel(draft.pattern)) +
+      '<div class="editor-media" id="lvPreviewFrame">' +
+      '<img id="lvPreviewImage" alt="" hidden>' +
+      '<div class="editor-media-empty" id="lvPreviewEmpty">' +
+      '<span class="editor-media-icon">' +
+      icon("image", 26) +
+      "</span><strong>Upload preview livery</strong>" +
+      "<span>Gambar hasil livery di truk. Tampil di kartu dan detail livery.</span>" +
+      '<button class="btn btn-primary btn-sm" type="button" data-upload-pick="preview">' +
+      icon("upload", 13) +
+      " Pilih gambar</button></div>" +
+      '<div class="editor-media-tools" id="lvPreviewTools" hidden>' +
+      '<button class="btn btn-outline btn-sm" type="button" data-upload-pick="preview">Ganti gambar</button>' +
+      '<button class="btn btn-outline btn-sm" type="button" data-upload-clear="preview">Hapus</button></div>' +
+      "</div>" +
+      '<div class="editor-preview-meta"><span>Preview livery</span><strong id="lvPreviewName">' +
+      esc(draft.name || "Livery baru") +
       "</strong></div>" +
       '<p class="field-note" id="lvPreviewTruck">' +
       esc((S.getTruck(draft.truckId) || {}).full || "Pilih truk") +
       "</p>" +
-      '<p class="field-note">Skema pola dipratinjau di trailer. Foto unit asli tampil di halaman livery.</p>' +
+      '<p class="field-note">Wajib untuk livery baru. Tanpa gambar preview, situs menampilkan foto unit asli dari game.</p>' +
+      '<input type="file" id="lvPreviewFile" accept="image/png,image/jpeg,image/webp" hidden>' +
       "</div>" +
       "</form>";
 
@@ -1236,55 +1225,129 @@
         " Simpan livery</button>",
       onOpen: function (panel) {
         var form = panel.querySelector("#liveryForm");
-        var frame = panel.querySelector("#lvPreview");
         var nameNode = panel.querySelector("#lvPreviewName");
         var truckNode = panel.querySelector("#lvPreviewTruck");
         var errorBox = panel.querySelector("#lvError");
+        var patternThumbImg = panel.querySelector("#lvPatternThumbImg");
+        var patternThumbEmpty = panel.querySelector("#lvPatternThumbEmpty");
+        var patternName = panel.querySelector("#lvPatternName");
+        var patternPick = panel.querySelector("#lvPatternPick");
+        var patternClear = panel.querySelector("#lvPatternClear");
+        var previewImg = panel.querySelector("#lvPreviewImage");
+        var previewEmpty = panel.querySelector("#lvPreviewEmpty");
+        var previewTools = panel.querySelector("#lvPreviewTools");
 
         function draftFromForm() {
           return {
             name: form.querySelector("#lvName").value,
             truckId: form.querySelector("#lvTruck").value,
             creatorId: form.querySelector("#lvCreator").value,
-            pattern: form.querySelector("#lvPattern").value,
-            colorA: form.querySelector("#lvColorA").value,
-            colorB: form.querySelector("#lvColorB").value,
-            accent: form.querySelector("#lvAccent").value,
+            patternImage: images.pattern,
+            previewImage: images.preview,
             note: form.querySelector("#lvNote").value,
           };
         }
 
-        function refreshPreview() {
-          var next = draftFromForm();
-          var truck = S.getTruck(next.truckId);
-          var creator = S.getCreator(next.creatorId);
-          frame.style.setProperty("--la", next.colorA);
-          frame.innerHTML = truck
-            ? T.build(truck, next, { creatorHandle: creator ? creator.handle : "rle" })
-            : "";
-          nameNode.textContent = patternLabel(next.pattern);
+        function paintImages() {
+          var truck = S.getTruck(form.querySelector("#lvTruck").value);
+          nameNode.textContent = form.querySelector("#lvName").value.trim() || "Livery baru";
           truckNode.textContent = truck ? truck.full : "Pilih truk";
+
+          if (images.pattern) {
+            patternThumbImg.src = images.pattern;
+            patternThumbImg.hidden = false;
+          } else {
+            patternThumbImg.removeAttribute("src");
+            patternThumbImg.hidden = true;
+          }
+          patternThumbEmpty.hidden = Boolean(images.pattern);
+          patternName.textContent = images.pattern ? "Gambar pola siap" : "Belum ada gambar pola";
+          patternPick.innerHTML = icon("upload", 13) + (images.pattern ? " Ganti" : " Pilih");
+          patternClear.hidden = !images.pattern;
+
+          if (images.preview) {
+            previewImg.src = images.preview;
+            previewImg.hidden = false;
+          } else {
+            previewImg.removeAttribute("src");
+            previewImg.hidden = true;
+          }
+          previewEmpty.hidden = Boolean(images.preview);
+          previewTools.hidden = !images.preview;
+        }
+
+        function handleImageFile(kind, input) {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          var pickButtons = panel.querySelectorAll("[data-upload-pick]");
+          pickButtons.forEach(function (button) {
+            button.disabled = true;
+          });
+          readLiveryImage(file, { maxSide: kind === "pattern" ? 1100 : 1280 })
+            .then(
+              function (data) {
+                images[kind] = data;
+                errorNode(errorBox, "");
+                paintImages();
+                toast(
+                  kind === "pattern" ? "Gambar pola diunggah" : "Preview diunggah",
+                  "Gambar siap dipakai. Simpan livery untuk menerapkannya.",
+                  "success"
+                );
+              },
+              function (error) {
+                toast("Gambar gagal", error.message, "error");
+              }
+            )
+            .then(function () {
+              pickButtons.forEach(function (button) {
+                button.disabled = false;
+              });
+              patternPick.innerHTML = icon("upload", 13) + (images.pattern ? " Ganti" : " Pilih");
+              input.value = "";
+            });
         }
 
         form.addEventListener("input", function () {
           errorNode(errorBox, "");
-          refreshPreview();
+          paintImages();
         });
-        form.addEventListener("change", refreshPreview);
+        form.addEventListener("change", paintImages);
 
-        form.querySelectorAll("[data-preset]").forEach(function (button) {
-          button.addEventListener("click", function () {
-            var preset = PRESETS[Number(button.getAttribute("data-preset"))];
-            if (!preset) return;
-            form.querySelector("#lvColorA").value = preset.a;
-            form.querySelector("#lvColorB").value = preset.b;
-            form.querySelector("#lvAccent").value = preset.c;
-            refreshPreview();
-          });
+        panel.addEventListener("click", function (event) {
+          var pick = event.target.closest("[data-upload-pick]");
+          if (pick) {
+            var target =
+              pick.getAttribute("data-upload-pick") === "pattern"
+                ? panel.querySelector("#lvPatternFile")
+                : panel.querySelector("#lvPreviewFile");
+            if (target) target.click();
+            return;
+          }
+          var clear = event.target.closest("[data-upload-clear]");
+          if (clear) {
+            images[clear.getAttribute("data-upload-clear")] = "";
+            paintImages();
+          }
+        });
+
+        panel.querySelector("#lvPatternFile").addEventListener("change", function () {
+          handleImageFile("pattern", this);
+        });
+        panel.querySelector("#lvPreviewFile").addEventListener("change", function () {
+          handleImageFile("preview", this);
         });
 
         form.addEventListener("submit", function (event) {
           event.preventDefault();
+          if (!editing && !images.pattern) {
+            errorNode(errorBox, "Unggah gambar pola livery dulu.");
+            return;
+          }
+          if (!editing && !images.preview) {
+            errorNode(errorBox, "Unggah gambar preview livery dulu.");
+            return;
+          }
           var payload = draftFromForm();
           var password = form.querySelector("#lvPassword").value.trim();
           var result = editing ? S.updateLivery(editing.id, payload) : S.addLivery(payload);
@@ -1302,7 +1365,7 @@
           );
         });
 
-        refreshPreview();
+        paintImages();
       },
     });
   }
@@ -1436,13 +1499,24 @@
     var selectedTruckId = truck ? truck.id : "";
     var shown = Boolean(reveal) && Boolean(livery.password);
     var previewMode = "photo";
+    var hasPattern = Boolean(livery.patternImage || livery.pattern);
+    var hasPreview = Boolean(livery.previewImage);
 
     function previewMedia(targetTruck, mode) {
       if (!targetTruck) return "";
       if (mode === "schematic") {
-        return T.build(targetTruck, livery, {
-          creatorHandle: creator ? creator.handle : "",
-        });
+        if (livery.patternImage) {
+          return T.patternArt(livery, { eager: true });
+        }
+        if (livery.pattern) {
+          return T.build(targetTruck, livery, {
+            creatorHandle: creator ? creator.handle : "",
+          });
+        }
+        return "";
+      }
+      if (hasPreview) {
+        return T.preview(livery, targetTruck, { eager: true });
       }
       return T.photo(targetTruck, livery, {
         tag: true,
@@ -1452,7 +1526,10 @@
     }
 
     function modeLabel(mode) {
-      return mode === "schematic" ? "skema livery" : "foto unit";
+      if (mode === "schematic") {
+        return livery.patternImage ? "gambar pola" : "skema livery";
+      }
+      return hasPreview ? "preview livery" : "foto unit";
     }
 
     function passwordMarkup() {
@@ -1510,18 +1587,21 @@
         .join("");
     }
 
+    var showTruckChips = !hasPreview && !livery.patternImage;
     var body =
       '<div class="showcase"><div class="showcase-left">' +
-      '<div class="showcase-preview" id="previewFrame" style="--la:' +
-      safeColor(livery.colorA) +
-      '">' +
+      '<div class="showcase-preview" id="previewFrame">' +
       '<div class="showcase-preview-top"><span class="tag tag-accent">' +
       icon("truck", 12) +
       ' <span id="previewBrand">' +
       esc(truck ? truck.brand : "RLE") +
       '</span></span><div class="preview-modes" role="group" aria-label="Mode pratinjau">' +
-      '<button class="preview-mode is-active" type="button" data-preview-mode="photo" aria-pressed="true">Foto</button>' +
-      '<button class="preview-mode" type="button" data-preview-mode="schematic" aria-pressed="false">Skema</button>' +
+      '<button class="preview-mode is-active" type="button" data-preview-mode="photo" aria-pressed="true">' +
+      (hasPreview ? "Hasil" : "Foto") +
+      "</button>" +
+      (hasPattern
+        ? '<button class="preview-mode" type="button" data-preview-mode="schematic" aria-pressed="false">Skema</button>'
+        : "") +
       "</div></div>" +
       '<div class="showcase-truck" id="previewTruck">' +
       previewMedia(truck, previewMode) +
@@ -1530,21 +1610,27 @@
       "</span><span>" +
       esc(livery.name + " · " + modeLabel(previewMode)) +
       "</span></p></div>" +
-      '<p class="modal-subhead showcase-subhead">Coba di model lain</p>' +
-      '<div class="truck-chips">' +
-      chipsMarkup() +
-      "</div></div>" +
+      (showTruckChips
+        ? '<p class="modal-subhead showcase-subhead">Coba di model lain</p>' +
+          '<div class="truck-chips">' +
+          chipsMarkup() +
+          "</div>"
+        : "") +
+      "</div>" +
       '<div class="showcase-details">' +
       '<div class="showcase-meta"><span class="tag">' +
       icon("clock", 12) +
       " " +
       esc(S.formatDate(livery.createdAt)) +
-      '</span><span class="tag">' +
-      icon("palette", 12) +
-      " " +
-      esc(patternLabel(livery.pattern)) +
-      "</span></div>" +
-      paletteMarkup(livery) +
+      "</span>" +
+      (hasPattern
+        ? '<span class="tag">' +
+          icon("image", 12) +
+          " " +
+          esc(livery.patternImage ? "Gambar pola" : "Skema " + patternLabel(livery.pattern)) +
+          "</span>"
+        : "") +
+      "</div>" +
       '<p class="showcase-note">' +
       esc(livery.note || "Livery RLE siap dipasang di model truk yang tersedia.") +
       "</p>" +
@@ -1916,7 +2002,7 @@
         eyebrow: "Armada RLE",
         title: "Armada",
         serif: "sebelas model, satu bahasa visual.",
-        sub: "Semua model yang didukung klien. Buka livery pada model tertentu untuk melihat pola yang sudah ada atau menambah yang baru.",
+        sub: "Semua model yang didukung klien. Buka livery pada model tertentu untuk melihat entri yang sudah ada atau menambah yang baru.",
         actions:
           '<button class="btn btn-primary btn-sm" type="button" data-act="add-livery">' +
           icon("plus", 14) +
@@ -2159,7 +2245,7 @@
       "<h2>Halo, " +
       esc(session.name) +
       '.<span class="serif">Password menantimu.</span></h2>' +
-      "<p>Koleksi livery RLE terbuka untukmu. Pilih livery, cek tampilannya di model truk lain, lalu salin password untuk dipasang di game.</p></div>" +
+      "<p>Koleksi livery RLE terbuka untukmu. Pilih livery, lihat hasil dan pola yang diunggah, lalu salin password untuk dipasang di game.</p></div>" +
       '<div class="member-hero-actions">' +
       '<button class="btn btn-soft btn-sm" type="button" data-act="go" data-view="collection">' +
       icon("palette", 14) +
@@ -2193,7 +2279,7 @@
                 '<button class="mini-row" type="button" data-act="open-livery" data-id="' +
                 esc(livery.id) +
                 '"><span class="mini-thumb">' +
-                (truck ? truckArt(truck, livery) : "") +
+                (truck ? liveryArt(truck, livery) : "") +
                 '</span><span><span class="mini-name">' +
                 esc(livery.name) +
                 '</span><span class="mini-meta">' +
@@ -2262,7 +2348,7 @@
         eyebrow: "Koleksi member",
         title: "Koleksi livery",
         serif: "siap dipasang.",
-        sub: "Semua livery RLE dalam satu tempat. Klik salah satu untuk melihatnya di model truk lain dan membuka password.",
+        sub: "Semua livery RLE dalam satu tempat. Klik salah satu untuk melihat hasil livery dan membuka password.",
         actions:
           '<button class="btn btn-outline btn-sm" type="button" data-act="go" data-view="guide">' +
           icon("info", 14) +
@@ -2314,14 +2400,12 @@
           var truck = S.getTruck(livery.truckId);
           var creator = S.getCreator(livery.creatorId);
           return (
-            '<article class="ml-card"><div class="ml-visual" style="--la:' +
-            safeColor(livery.colorA) +
-            '"><button type="button" style="display:block;width:100%;padding:0;border:0;background:none" data-act="open-livery" data-id="' +
+            '<article class="ml-card"><div class="ml-visual"><button type="button" style="display:block;width:100%;padding:0;border:0;background:none" data-act="open-livery" data-id="' +
             esc(livery.id) +
             '" aria-label="Lihat ' +
             esc(livery.name) +
             '">' +
-            (truck ? truckArt(truck, livery) : "") +
+            (truck ? liveryArt(truck, livery) : "") +
             "</button></div>" +
             '<div class="ml-body"><span class="tag ' +
             (livery.password ? "tag-success" : "tag-warning") +
@@ -2336,7 +2420,6 @@
             " · @" +
             esc(creator ? creator.handle : "rle") +
             "</p>" +
-            paletteMarkup(livery) +
             '<div class="ml-actions">' +
             '<button class="btn btn-outline btn-sm" type="button" data-act="open-livery" data-id="' +
             esc(livery.id) +
@@ -2377,9 +2460,9 @@
   function memberGuideView() {
     var steps = [
       ["Buka koleksi", "Masuk ke halaman Koleksi Livery untuk melihat semua livery yang dirilis RLE."],
-      ["Pilih livery", "Klik livery yang kamu suka. Pratinjau bisa dicoba di sebelas model truk."],
+      ["Pilih livery", "Klik livery yang kamu suka. Tab Hasil dan Skema menampilkan gambar resmi dari RLE."],
       ["Salin password", "Tekan tombol password, tampilkan, lalu salin. Password hanya untuk kru RLE."],
-      ["Pasang di game", "Tempel password di Truckers of Europe 3. Cek ulang warna dan pola sebelum jalan."],
+      ["Pasang di game", "Tempel password di Truckers of Europe 3. Cek ulang livery dan pola sebelum jalan."],
     ];
 
     return (

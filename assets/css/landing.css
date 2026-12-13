@@ -492,6 +492,19 @@
   display: none;
 }
 
+.hero-visual-note {
+  padding: 2px 7px;
+  border: 1px solid rgba(233, 213, 255, 0.2);
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #d8c3f2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .float-chip {
   position: absolute;
   z-index: 3;

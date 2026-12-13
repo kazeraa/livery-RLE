@@ -54,7 +54,9 @@
       branding: Object.assign(base.branding, raw.branding && typeof raw.branding === "object" ? raw.branding : {}),
       trucks: trucks,
       creators: Array.isArray(raw.creators) ? raw.creators : base.creators,
-      liveries: Array.isArray(raw.liveries) ? raw.liveries : base.liveries,
+      liveries: (Array.isArray(raw.liveries) ? raw.liveries : base.liveries).map(function (livery) {
+        return Object.assign({ patternImage: "", previewImage: "" }, livery);
+      }),
       activity: Array.isArray(raw.activity) ? raw.activity : base.activity,
     };
   }
@@ -78,7 +80,7 @@
       if (window.RLEUI && window.RLEUI.toast) {
         window.RLEUI.toast({
           title: "Penyimpanan penuh",
-          message: "Data tidak bisa disimpan. Hapus logo besar atau reset data demo.",
+          message: "Data tidak bisa disimpan. Hapus livery lama, perkecil gambar, atau reset data demo.",
           type: "error",
         });
       }
@@ -236,10 +238,8 @@
       name: name,
       truckId: input.truckId,
       creatorId: input.creatorId,
-      pattern: input.pattern || "surge",
-      colorA: input.colorA || "#7c3aed",
-      colorB: input.colorB || "#1b0b33",
-      accent: input.accent || "#e9d5ff",
+      patternImage: String(input.patternImage || ""),
+      previewImage: String(input.previewImage || ""),
       password: String(input.password || "").trim(),
       note: String(input.note || "").trim(),
       createdAt: new Date().toISOString(),
@@ -266,7 +266,7 @@
       if (!getCreator(patch.creatorId)) return { ok: false, message: "Kreator tidak ditemukan." };
       livery.creatorId = patch.creatorId;
     }
-    ["pattern", "colorA", "colorB", "accent", "note"].forEach(function (key) {
+    ["patternImage", "previewImage", "note"].forEach(function (key) {
       if (patch[key] != null) livery[key] = String(patch[key]);
     });
     addActivity("Livery " + livery.name + " diperbarui", "livery");

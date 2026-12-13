@@ -25,26 +25,11 @@
     return (T.patterns && T.patterns[key]) || key || "Surge";
   }
 
-  function paletteMarkup(livery) {
-    if (!livery) return "";
-    var colors = [
-      safeColor(livery.colorA, "#7c3aed"),
-      safeColor(livery.colorB, "#1b0b33"),
-      safeColor(livery.accent, "#e9d5ff"),
-    ];
-    return (
-      '<span class="palette" aria-label="Palet livery: ' +
-      colors.join(", ") +
-      '">' +
-      colors
-        .map(function (color) {
-          return '<span class="palette-dot" style="background:' + color + '"></span>';
-        })
-        .join("") +
-      '<span class="palette-name">Pola · ' +
-      S.esc(patternLabel(livery.pattern)) +
-      "</span></span>"
-    );
+  function liveryVisual(truck, livery, options) {
+    if (livery && livery.previewImage) {
+      return T.preview(livery, truck, options);
+    }
+    return T.photo(truck, livery, options);
   }
 
   function $(selector, root) {
@@ -87,14 +72,20 @@
     var visual = featured || signatureLivery(truck);
     var creator = featured ? S.getCreator(featured.creatorId) : null;
 
-    $("#heroTruck").innerHTML = T.photo(truck, visual, {
+    $("#heroTruck").innerHTML = liveryVisual(truck, visual, {
       eager: true,
       tag: true,
-      alt: "Foto unit " + truck.full + " untuk livery " + visual.name,
+      alt:
+        "Tampilan livery " + visual.name + " di " + truck.full,
     });
     $("#heroTruckLabel").textContent = visual.name + " · " + truck.full;
     var heroPalette = $("#heroPalette");
-    if (heroPalette) heroPalette.innerHTML = paletteMarkup(visual);
+    if (heroPalette) {
+      heroPalette.innerHTML =
+        '<span class="hero-visual-note">' +
+        (visual.previewImage ? "Preview livery" : "Foto unit asli") +
+        "</span>";
+    }
     $("#floatChipIcon").innerHTML = UI.icon("truck", 17);
 
     var stats = S.stats();
@@ -304,8 +295,6 @@
         return (
           '<article class="livery-card ' +
           (locked ? "is-locked" : "") +
-          '" style="--la:' +
-          safeColor(livery.colorA, "#7c3aed") +
           '">' +
           '<div class="livery-visual">' +
           '<div class="livery-visual-top">' +
@@ -327,13 +316,10 @@
           " di truk " +
           S.esc(truck.full) +
           '">' +
-          T.photo(truck, livery, {
-            alt: "Foto " + truck.full + " untuk livery " + livery.name,
+          liveryVisual(truck, livery, {
+            alt: "Tampilan livery " + livery.name + " di " + truck.full,
           }) +
           "</button>" +
-          '<span class="livery-swatch" aria-hidden="true">' +
-          T.swatch(livery) +
-          "</span>" +
           "</div>" +
           '<div class="livery-body">' +
           '<div class="livery-title-row"><div>' +
@@ -343,7 +329,6 @@
           '<p class="livery-truck">' +
           S.esc(truck.full) +
           "</p>" +
-          paletteMarkup(livery) +
           "</div></div>" +
           '<div class="livery-creator">' +
           '<span class="livery-creator-mark" aria-hidden="true">' +
@@ -384,12 +369,20 @@
     currentLivery = livery;
     currentTruckId = selectedTruck ? selectedTruck.id : livery.truckId;
     var previewMode = "photo";
+    var hasPattern = Boolean(livery.patternImage || livery.pattern);
+    var hasPreview = Boolean(livery.previewImage);
+    var showTruckChips = !hasPreview && !livery.patternImage;
 
     function previewMedia(truck, mode) {
       if (!truck) return "";
       if (mode === "schematic") {
-        return T.build(truck, livery, { creatorHandle: creator ? creator.handle : "" });
+        if (livery.patternImage) return T.patternArt(livery, { eager: true });
+        if (livery.pattern) {
+          return T.build(truck, livery, { creatorHandle: creator ? creator.handle : "" });
+        }
+        return "";
       }
+      if (hasPreview) return T.preview(livery, truck, { eager: true, tag: Boolean(truck) });
       return T.photo(truck, livery, {
         tag: true,
         eager: true,
@@ -398,15 +391,14 @@
     }
 
     function modeLabel(mode) {
-      return mode === "schematic" ? "skema livery" : "foto unit";
+      if (mode === "schematic") return livery.patternImage ? "gambar pola" : "skema livery";
+      return hasPreview ? "preview livery" : "foto unit";
     }
 
     function previewMarkup(truck) {
       if (!truck) return "";
       return (
-        '<div class="showcase-preview" id="showcasePreview" style="--la:' +
-        safeColor(livery.colorA, "#7c3aed") +
-        '">' +
+        '<div class="showcase-preview" id="showcasePreview">' +
         '<div class="showcase-preview-top">' +
         '<span class="tag tag-accent" id="showcaseBrand">' +
         UI.icon("truck", 12) +
@@ -414,8 +406,12 @@
         S.esc(truck.brand) +
         "</span>" +
         '<div class="preview-modes" role="group" aria-label="Mode pratinjau">' +
-        '<button class="preview-mode is-active" type="button" data-preview-mode="photo" aria-pressed="true">Foto</button>' +
-        '<button class="preview-mode" type="button" data-preview-mode="schematic" aria-pressed="false">Skema</button>' +
+        '<button class="preview-mode is-active" type="button" data-preview-mode="photo" aria-pressed="true">' +
+        (hasPreview ? "Hasil" : "Foto") +
+        "</button>" +
+        (hasPattern
+          ? '<button class="preview-mode" type="button" data-preview-mode="schematic" aria-pressed="false">Skema</button>'
+          : "") +
         "</div>" +
         "</div>" +
         '<div class="showcase-truck" id="showcaseTruck">' +
@@ -509,10 +505,12 @@
       '<div class="showcase">' +
       '<div class="showcase-left">' +
       previewMarkup(selectedTruck) +
-      '<p class="modal-subhead showcase-subhead">Tampilkan di model lain</p>' +
-      '<div class="truck-chips" aria-label="Pilih model truk">' +
-      chipsMarkup() +
-      "</div>" +
+      (showTruckChips
+        ? '<p class="modal-subhead showcase-subhead">Tampilkan di model lain</p>' +
+          '<div class="truck-chips" aria-label="Pilih model truk">' +
+          chipsMarkup() +
+          "</div>"
+        : "") +
       "</div>" +
       '<div class="showcase-details">' +
       '<div class="showcase-meta">' +
@@ -521,13 +519,14 @@
       " " +
       S.esc(S.formatDate(livery.createdAt)) +
       "</span>" +
-      '<span class="tag">' +
-      UI.icon("palette", 12) +
-      " " +
-      S.esc(patternLabel(livery.pattern)) +
-      "</span>" +
+      (hasPattern
+        ? '<span class="tag">' +
+          UI.icon("image", 12) +
+          " " +
+          S.esc(livery.patternImage ? "Gambar pola" : "Skema " + patternLabel(livery.pattern)) +
+          "</span>"
+        : "") +
       "</div>" +
-      paletteMarkup(livery) +
       '<p class="showcase-note">' +
       (livery.note ? S.esc(livery.note) : "Livery RLE siap dipasang di model truk yang tersedia.") +
       "</p>" +
@@ -546,7 +545,13 @@
       '<div id="showcasePassword">' +
       passwordMarkup(reveal) +
       "</div>" +
-      '<p class="showcase-footnote">Tab Foto menampilkan unit asli dari game tanpa perubahan warna. Tab Skema menunjukkan pola livery. Model truk bisa diganti lewat tombol di sebelah kiri.</p>' +
+      '<p class="showcase-footnote">' +
+      (hasPreview
+        ? "Tab Hasil menampilkan gambar livery resmi dari RLE. " +
+          (hasPattern ? "Tab Skema menunjukkan gambar pola yang dipakai." : "") +
+          "Foto unit game tetap dipakai di halaman armada."
+        : "Tab Foto menampilkan unit asli dari game tanpa perubahan warna. Tab Skema menunjukkan pola livery. Model truk bisa diganti lewat tombol di sebelah kiri.") +
+      "</p>" +
       "</div>" +
       "</div>";
 

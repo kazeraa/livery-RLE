@@ -340,6 +340,51 @@
     );
   }
 
+  function imageFrame(src, alt, options) {
+    var opts = options || {};
+    return (
+      '<span class="truck-photo livery-image' +
+      (opts.className ? " " + opts.className : "") +
+      '" role="img" aria-label="' +
+      esc(alt) +
+      '">' +
+      '<img class="truck-photo-img" src="' +
+      esc(src) +
+      '" alt="" width="1600" height="900" loading="' +
+      (opts.eager ? "eager" : "lazy") +
+      '" decoding="async">' +
+      "</span>"
+    );
+  }
+
+  function preview(livery, truck, options) {
+    if (!livery || !livery.previewImage) return "";
+    var label = truck ? truck.full : "";
+    return imageFrame(
+      livery.previewImage,
+      "Gambar livery " + livery.name + (label ? " di " + label : ""),
+      options
+    );
+  }
+
+  function patternArt(livery, options) {
+    if (!livery || !livery.patternImage) return "";
+    var opts = options || {};
+    return (
+      '<span class="livery-pattern' +
+      (opts.className ? " " + opts.className : "") +
+      '" role="img" aria-label="Gambar pola livery ' +
+      esc(livery.name) +
+      '">' +
+      '<img src="' +
+      esc(livery.patternImage) +
+      '" alt="" loading="' +
+      (opts.eager ? "eager" : "lazy") +
+      '" decoding="async">' +
+      "</span>"
+    );
+  }
+
   function swatch(livery) {
     var id = "sw" + (++seq);
     var colors = {
@@ -376,6 +421,8 @@
   window.RLETruck = {
     build: build,
     photo: photo,
+    preview: preview,
+    patternArt: patternArt,
     swatch: swatch,
     patterns: PATTERNS,
   };
