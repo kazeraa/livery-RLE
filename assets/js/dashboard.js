@@ -224,32 +224,42 @@
       event.preventDefault();
       var user = $("#adminUser").value;
       var pass = $("#adminPass").value;
-      var result = S.loginAdmin(user, pass);
-      if (!result.ok) {
-        errorNode($("#adminError"), result.message);
-        $("#adminPass").setAttribute("aria-invalid", "true");
-        return;
-      }
-      errorNode($("#adminError"), "");
-      $("#adminPanel").reset();
-      $("#adminPass").removeAttribute("aria-invalid");
-      toast("Selamat datang, admin", "Workspace penuh sudah terbuka.", "success");
+      var submit = $("#adminPanel").querySelector('button[type="submit"]');
+      if (submit && submit.disabled) return;
+      if (submit) submit.disabled = true;
+      S.loginAdmin(user, pass).then(function (result) {
+        if (submit) submit.disabled = false;
+        if (!result.ok) {
+          errorNode($("#adminError"), result.message);
+          $("#adminPass").setAttribute("aria-invalid", "true");
+          return;
+        }
+        errorNode($("#adminError"), "");
+        $("#adminPanel").reset();
+        $("#adminPass").removeAttribute("aria-invalid");
+        toast("Selamat datang, admin", "Workspace penuh sudah terbuka.", "success");
+      });
     });
 
     $("#memberPanel").addEventListener("submit", function (event) {
       event.preventDefault();
       var handle = $("#memberHandle").value;
       var confirmed = $("#memberConfirm").checked;
-      var result = S.loginMember(handle, confirmed);
-      if (!result.ok) {
-        errorNode($("#memberError"), result.message);
-        $("#memberHandle").setAttribute("aria-invalid", handle.trim().length < 2 ? "true" : "false");
-        return;
-      }
-      errorNode($("#memberError"), "");
-      $("#memberPanel").reset();
-      $("#memberHandle").removeAttribute("aria-invalid");
-      toast("Akses member aktif", "Koleksi livery dan password sudah terbuka.", "success");
+      var submit = $("#memberPanel").querySelector('button[type="submit"]');
+      if (submit && submit.disabled) return;
+      if (submit) submit.disabled = true;
+      S.loginMember(handle, confirmed).then(function (result) {
+        if (submit) submit.disabled = false;
+        if (!result.ok) {
+          errorNode($("#memberError"), result.message);
+          $("#memberHandle").setAttribute("aria-invalid", handle.trim().length < 2 ? "true" : "false");
+          return;
+        }
+        errorNode($("#memberError"), "");
+        $("#memberPanel").reset();
+        $("#memberHandle").removeAttribute("aria-invalid");
+        toast("Akses member aktif", "Koleksi livery dan password sudah terbuka.", "success");
+      });
     });
 
     ["#adminUser", "#adminPass"].forEach(function (selector) {
@@ -408,7 +418,7 @@
       '<button class="side-logout" type="button" data-logout>' +
       icon("logout", 15) +
       "<span>Keluar dari akun</span></button>" +
-      '<p class="side-version">RLE workspace · demo lokal v1</p>';
+      '<p class="side-version">RLE workspace · v1</p>';
   }
 
   function closeMobileSidebar() {
@@ -487,7 +497,7 @@
       var logout = event.target.closest("[data-logout]");
       if (logout) {
         S.logout();
-        toast("Kamu sudah keluar", "Sesi dashboard ditutup di browser ini.", "info");
+        toast("Kamu sudah keluar", "Sesi login sudah ditutup.", "info");
         return;
       }
       var action = event.target.closest("[data-side-action]");
@@ -836,7 +846,7 @@
 
     html +=
       '<section class="panel">' +
-      '<div class="panel-head"><div><h3>Aktivitas terakhir</h3><span class="panel-kicker">Contoh aktivitas dari data demo di browser ini</span></div></div>' +
+      '<div class="panel-head"><div><h3>Aktivitas terakhir</h3><span class="panel-kicker">Perubahan terbaru di situs RLE</span></div></div>' +
       '<ul class="activity-list">' +
       (activity.length
         ? activity
@@ -1350,19 +1360,45 @@
           }
           var payload = draftFromForm();
           var password = form.querySelector("#lvPassword").value.trim();
-          var result = editing ? S.updateLivery(editing.id, payload) : S.addLivery(payload);
-          if (!result.ok) {
-            errorNode(errorBox, result.message);
-            return;
+          if (!editing) payload.password = password;
+          var saveButton = panel.querySelector('button[type="submit"][form="liveryForm"]');
+          if (saveButton && saveButton.disabled) return;
+          if (saveButton) saveButton.disabled = true;
+          errorNode(errorBox, "");
+
+          function finishSave() {
+            UI.closeModal();
+            toast(
+              editing ? "Livery diperbarui" : "Livery ditambahkan",
+              payload.name + " tersimpan di koleksi RLE.",
+              "success"
+            );
           }
-          var savedId = editing ? editing.id : result.livery.id;
-          if (password) S.setLiveryPassword(savedId, password);
-          UI.closeModal();
-          toast(
-            editing ? "Livery diperbarui" : "Livery ditambahkan",
-            payload.name + " tersimpan di koleksi RLE.",
-            "success"
-          );
+
+          function fail(message) {
+            if (saveButton) saveButton.disabled = false;
+            errorNode(errorBox, message);
+          }
+
+          var task = editing ? S.updateLivery(editing.id, payload) : S.addLivery(payload);
+          task.then(function (result) {
+            if (!result.ok) {
+              fail(result.message);
+              return;
+            }
+            var savedId = editing ? editing.id : result.livery ? result.livery.id : result.id;
+            if (!editing || !password) {
+              finishSave();
+              return;
+            }
+            S.setLiveryPassword(savedId, password).then(function (pwResult) {
+              if (!pwResult.ok) {
+                fail("Livery tersimpan, tetapi password gagal disimpan: " + pwResult.message);
+                return;
+              }
+              finishSave();
+            });
+          });
         });
 
         paintImages();
@@ -1380,9 +1416,10 @@
       confirmLabel: "Hapus livery",
       tone: "danger",
       onConfirm: function () {
-        var result = S.deleteLivery(id);
-        if (result.ok) toast("Livery dihapus", livery.name + " keluar dari koleksi.", "success");
-        else toast("Gagal menghapus", result.message, "error");
+        S.deleteLivery(id).then(function (result) {
+          if (result.ok) toast("Livery dihapus", livery.name + " keluar dari koleksi.", "success");
+          else toast("Gagal menghapus", result.message, "error");
+        });
       },
     });
   }
@@ -1460,8 +1497,10 @@
               confirmLabel: "Hapus password",
               tone: "danger",
               onConfirm: function () {
-                S.setLiveryPassword(livery.id, "");
-                toast("Password dihapus", "Livery " + livery.name + " kembali terkunci.", "success");
+                S.setLiveryPassword(livery.id, "").then(function (result) {
+                  if (result.ok) toast("Password dihapus", "Livery " + livery.name + " kembali terkunci.", "success");
+                  else toast("Gagal menghapus password", result.message, "error");
+                });
               },
             });
           });
@@ -1478,9 +1517,19 @@
             errorNode(errorBox, "Password minimal 4 karakter.");
             return;
           }
-          S.setLiveryPassword(livery.id, value);
-          UI.closeModal();
-          toast("Password tersimpan", "Password " + livery.name + " siap dibagikan ke member.", "success");
+          var saveButton = panel.querySelector('button[type="submit"][form="pwForm"]');
+          if (saveButton && saveButton.disabled) return;
+          if (saveButton) saveButton.disabled = true;
+          errorNode(errorBox, "");
+          S.setLiveryPassword(livery.id, value).then(function (result) {
+            if (saveButton) saveButton.disabled = false;
+            if (!result.ok) {
+              errorNode(errorBox, result.message);
+              return;
+            }
+            UI.closeModal();
+            toast("Password tersimpan", "Password " + livery.name + " siap dibagikan ke member.", "success");
+          });
         });
       },
     });
@@ -1957,17 +2006,24 @@
             role: form.querySelector("#crRole").value,
             note: form.querySelector("#crNote").value,
           };
-          var result = editing ? S.updateCreator(editing.id, payload) : S.addCreator(payload);
-          if (!result.ok) {
-            errorNode(errorBox, result.message);
-            return;
-          }
-          UI.closeModal();
-          toast(
-            editing ? "Kru diperbarui" : "Kru ditambahkan",
-            payload.name + " tersimpan di daftar kru RLE.",
-            "success"
-          );
+          var saveButton = panel.querySelector('button[type="submit"][form="creatorForm"]');
+          if (saveButton && saveButton.disabled) return;
+          if (saveButton) saveButton.disabled = true;
+          errorNode(errorBox, "");
+          var task = editing ? S.updateCreator(editing.id, payload) : S.addCreator(payload);
+          task.then(function (result) {
+            if (!result.ok) {
+              if (saveButton) saveButton.disabled = false;
+              errorNode(errorBox, result.message);
+              return;
+            }
+            UI.closeModal();
+            toast(
+              editing ? "Kru diperbarui" : "Kru ditambahkan",
+              payload.name + " tersimpan di daftar kru RLE.",
+              "success"
+            );
+          });
         });
       },
     });
@@ -1986,9 +2042,10 @@
       confirmLabel: count ? "Mengerti" : "Hapus kru",
       tone: count ? "neutral" : "danger",
       onConfirm: function () {
-        var result = S.deleteCreator(id);
-        if (result.ok) toast("Kru dihapus", creator.name + " keluar dari daftar kru.", "success");
-        else toast("Belum bisa dihapus", result.message, "error");
+        S.deleteCreator(id).then(function (result) {
+          if (result.ok) toast("Kru dihapus", creator.name + " keluar dari daftar kru.", "success");
+          else toast("Belum bisa dihapus", result.message, "error");
+        });
       },
     });
   }
@@ -2065,7 +2122,7 @@
       logoFrame +
       '</div><div class="logo-meta"><strong>' +
       (branding.logo ? "Logo kustom aktif" : "Logo teks RLE (default)") +
-      "</strong><p>PNG, JPG, WebP, atau SVG. Maksimal 400 KB. Gambar disimpan sebagai data URL di browser.</p>" +
+      "</strong><p>PNG, JPG, WebP, atau SVG. Maksimal 400 KB. Logo diunggah ke penyimpanan situs dan langsung tampil untuk semua pengunjung.</p>" +
       '<div class="logo-actions">' +
       '<button class="btn btn-primary btn-sm" type="button" data-act="upload-logo">' +
       icon("upload", 14) +
@@ -2092,7 +2149,7 @@
       '<input class="input" id="inviteInput" type="url" value="' +
       esc(branding.discordInvite || "") +
       '" placeholder="https://discord.gg/...">' +
-      '<p class="field-note">Kosongkan jika belum ada. Tombol join akan menampilkan catatan demo yang jujur.</p></div>' +
+      '<p class="field-note">Kosongkan jika belum ada. Tombol join tetap bisa dipakai untuk verifikasi username Discord.</p></div>' +
       '<div class="form-error" id="brandingError" role="alert">' +
       icon("alert", 15) +
       "<span></span></div>" +
@@ -2117,9 +2174,9 @@
       '<section class="settings-card settings-danger">' +
       '<div class="settings-head"><span class="settings-icon">' +
       icon("alert", 16) +
-      "</span><div><h3>Reset data demo</h3><p>Kembalikan livery, kru, branding, dan password ke data awal.</p></div></div>" +
-      '<div class="settings-body"><div class="danger-row"><p>Semua perubahan lokal, termasuk logo dan password livery, akan dihapus. Sesi login tetap aktif.</p>' +
-      '<button class="btn btn-danger btn-sm" type="button" data-act="reset-demo">Reset data demo</button></div>' +
+      "</span><div><h3>Reset data situs</h3><p>Kembalikan livery, kru, dan branding ke data awal.</p></div></div>" +
+      '<div class="settings-body"><div class="danger-row"><p>Semua perubahan situs, termasuk logo dan password livery, akan dihapus untuk semua pengunjung. Password admin tidak diubah.</p>' +
+      '<button class="btn btn-danger btn-sm" type="button" data-act="reset-demo">Reset data situs</button></div>' +
       '<div class="settings-counts"><span>' +
       stats.liveries +
       " livery</span><span>" +
@@ -2143,14 +2200,16 @@
       return;
     }
     if (file.size > 400 * 1024) {
-      toast("File terlalu besar", "Maksimal 400 KB agar aman disimpan di browser.", "error");
+      toast("File terlalu besar", "Maksimal 400 KB untuk logo.", "error");
       input.value = "";
       return;
     }
     var reader = new FileReader();
     reader.onload = function () {
-      var result = S.updateBranding({ logo: String(reader.result) });
-      if (result.ok) toast("Logo diperbarui", "Logo baru langsung dipakai di seluruh situs.", "success");
+      S.updateBranding({ logo: String(reader.result) }).then(function (result) {
+        if (result.ok) toast("Logo diperbarui", "Logo baru langsung dipakai di seluruh situs.", "success");
+        else toast("Logo gagal disimpan", result.message, "error");
+      });
     };
     reader.onerror = function () {
       toast("Gagal membaca file", "Coba unggah ulang file gambar.", "error");
@@ -2169,11 +2228,20 @@
       return;
     }
     errorNode(errorBox, "");
+    var submit = event.target.querySelector('button[type="submit"]');
+    if (submit && submit.disabled) return;
+    if (submit) submit.disabled = true;
     S.updateBranding({
       slogan: slogan || "#JAGANAMABAIK",
       discordInvite: invite,
+    }).then(function (result) {
+      if (submit) submit.disabled = false;
+      if (!result.ok) {
+        errorNode(errorBox, result.message);
+        return;
+      }
+      toast("Identitas disimpan", "Slogan dan tautan Discord sudah diperbarui.", "success");
     });
-    toast("Identitas disimpan", "Slogan dan tautan Discord sudah diperbarui.", "success");
   }
 
   function submitAdminPassword(event) {
@@ -2186,13 +2254,19 @@
       errorNode(errorBox, "Konfirmasi password baru belum sama.");
       return;
     }
-    var result = S.changeAdminPassword(current, next);
-    if (!result.ok) {
-      errorNode(errorBox, result.message);
-      return;
-    }
-    errorNode(errorBox, "");
-    toast("Password admin diperbarui", "Gunakan password baru saat login berikutnya.", "success");
+    var submit = event.target.querySelector('button[type="submit"]');
+    if (submit && submit.disabled) return;
+    if (submit) submit.disabled = true;
+    S.changeAdminPassword(current, next).then(function (result) {
+      if (submit) submit.disabled = false;
+      if (!result.ok) {
+        errorNode(errorBox, result.message);
+        return;
+      }
+      errorNode(errorBox, "");
+      event.target.reset();
+      toast("Password admin diperbarui", "Gunakan password baru saat login berikutnya.", "success");
+    });
   }
 
   function confirmRemoveLogo() {
@@ -2203,27 +2277,35 @@
       confirmLabel: "Hapus logo",
       tone: "danger",
       onConfirm: function () {
-        S.updateBranding({ logo: "" });
-        toast("Logo dihapus", "Situs kembali memakai monogram RLE.", "success");
+        S.updateBranding({ logo: "" }).then(function (result) {
+          if (result.ok) toast("Logo dihapus", "Situs kembali memakai monogram RLE.", "success");
+          else toast("Logo gagal dihapus", result.message, "error");
+        });
       },
     });
   }
 
   function confirmReset() {
     UI.confirm({
-      title: "Reset semua data demo?",
+      title: "Reset semua data situs?",
       message: "Livery, kru, dan branding kembali ke kondisi awal.",
-      detail: "Logo kustom, password livery, dan perubahan lain akan hilang. Sesi admin tetap aktif.",
+      detail:
+        "Logo kustom, password livery, dan perubahan lain akan hilang untuk semua pengunjung. Password admin tidak diubah.",
       confirmLabel: "Reset data",
       tone: "danger",
       onConfirm: function () {
-        S.resetDemo();
-        liveryQuery = "";
-        liveryTruck = "";
-        creatorQuery = "";
-        memberQuery = "";
-        memberTruck = "";
-        toast("Data demo direset", "Koleksi dan branding kembali seperti semula.", "success");
+        S.resetDemo().then(function (result) {
+          if (!result.ok) {
+            toast("Reset gagal", result.message, "error");
+            return;
+          }
+          liveryQuery = "";
+          liveryTruck = "";
+          creatorQuery = "";
+          memberQuery = "";
+          memberTruck = "";
+          toast("Data situs direset", "Koleksi dan branding kembali seperti semula.", "success");
+        });
       },
     });
   }
@@ -2298,7 +2380,7 @@
       "</section>";
 
     var accessPanel =
-      '<section class="panel panel--narrow"><div class="panel-head"><div><h3>Status akses</h3><span class="panel-kicker">Tersimpan di browser ini</span></div></div>' +
+      '<section class="panel panel--narrow"><div class="panel-head"><div><h3>Status akses</h3><span class="panel-kicker">Sesi aktif di perangkat ini</span></div></div>' +
       '<div class="showcase-meta"><span class="tag tag-success">' +
       icon("discord", 11) +
       " Discord terhubung</span><span class=\"tag\">Member</span></div>" +
@@ -2309,7 +2391,7 @@
       esc(S.initials(session.name)) +
       '</span><div><span class="creator-label">Akun member</span><strong>@' +
       esc(session.name) +
-      '</strong><span class="creator-handle">Verifikasi Discord · demo lokal</span></div></div>' +
+      '</strong><span class="creator-handle">Akses member RLE</span></div></div>' +
       '<div class="quick-actions"><button type="button" data-act="go" data-view="collection">' +
       icon("palette", 12) +
       " Buka koleksi</button>" +
@@ -2559,7 +2641,7 @@
 
   /* ---------------- boot ---------------- */
 
-  function boot() {
+  function boot(loaded) {
     UI.applyBranding();
     setupLogin();
 
@@ -2576,14 +2658,18 @@
       }
     });
 
+    if (loaded === false) {
+      toast(
+        "Data situs belum termuat",
+        "Server tidak bisa dihubungi. Periksa koneksi internet lalu muat ulang halaman sebelum login atau menyimpan perubahan.",
+        "error"
+      );
+    }
+
     var session = S.getSession();
     if (session) enterApp(session);
     else showLogin();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
+  S.ready.then(boot);
 })();

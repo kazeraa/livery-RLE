@@ -1,18 +1,38 @@
 /* =========================================================
    RLE store
-   A small localStorage-backed data layer for the demo.
-   Note: this is client-side only. Passwords can be read by
-   anyone with access to the browser storage. Production needs
-   a server, hashed credentials, and Discord OAuth.
+   Shared data layer. Logo, liveries, crew, passwords, and
+   branding live in Supabase so every visitor sees the same
+   content. Uploads go to Supabase Storage; only the random
+   login session token is kept in localStorage.
    ========================================================= */
 
 (function () {
   "use strict";
 
-  var STATE_KEY = "rle:state:v1";
+  var SUPABASE_URL = "https://ammwiparzahttzyswlcu.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_4qErYzleS_8FvPhfbhzRsg_Lau003DB";
+  var STORAGE_BUCKET = "rle-site";
   var SESSION_KEY = "rle:session:v1";
   var VERSION = 1;
-  var state = null;
+  var SYNC_INTERVAL = 45000;
+
+  var MIME_EXT = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/svg+xml": "svg",
+    "image/gif": "gif",
+    "image/avif": "avif",
+  };
+
+  var writeSeq = 0;
+  var inFlightRefresh = null;
+  var syncError = "";
+  var readyResolve;
+  var ready = new Promise(function (resolve) {
+    readyResolve = resolve;
+  });
+  var syncStarted = false;
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -51,76 +71,160 @@
     });
     return {
       version: VERSION,
-      branding: Object.assign(base.branding, raw.branding && typeof raw.branding === "object" ? raw.branding : {}),
+      branding: Object.assign({}, base.branding, raw.branding && typeof raw.branding === "object" ? raw.branding : {}),
       trucks: trucks,
       creators: Array.isArray(raw.creators) ? raw.creators : base.creators,
       liveries: (Array.isArray(raw.liveries) ? raw.liveries : base.liveries).map(function (livery) {
-        return Object.assign({ patternImage: "", previewImage: "" }, livery);
+        var item = Object.assign(
+          { patternImage: "", previewImage: "", password: "", note: "", pattern: "", colorA: "", colorB: "", accent: "" },
+          livery
+        );
+        item.patternImage = String(item.patternImage || "");
+        item.previewImage = String(item.previewImage || "");
+        item.password = String(item.password || "");
+        item.hasPassword = Boolean(item.hasPassword || item.password);
+        return item;
       }),
       activity: Array.isArray(raw.activity) ? raw.activity : base.activity,
     };
   }
 
-  function load() {
-    if (state) return state;
-    try {
-      var raw = window.localStorage.getItem(STATE_KEY);
-      state = raw ? normalise(JSON.parse(raw)) : makeInitialState();
-    } catch (error) {
-      state = makeInitialState();
-    }
-    persist();
-    return state;
-  }
+  var state = normalise(makeInitialState());
 
-  function persist() {
-    try {
-      window.localStorage.setItem(STATE_KEY, JSON.stringify(state));
-    } catch (error) {
-      if (window.RLEUI && window.RLEUI.toast) {
-        window.RLEUI.toast({
-          title: "Penyimpanan penuh",
-          message: "Data tidak bisa disimpan. Hapus livery lama, perkecil gambar, atau reset data demo.",
-          type: "error",
+  /* ---------------- transport ---------------- */
+
+  function rpc(fn, args) {
+    return window
+      .fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + SUPABASE_KEY,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(args || {}),
+      })
+      .then(function (response) {
+        return response.text().then(function (text) {
+          var data = null;
+          try {
+            data = text ? JSON.parse(text) : null;
+          } catch (error) {
+            data = null;
+          }
+          if (!response.ok) {
+            var detail =
+              (data && (data.message || data.error_description || data.error || data.msg)) ||
+              "Server menolak permintaan (" + response.status + ").";
+            var error = new Error(detail);
+            error.status = response.status;
+            throw error;
+          }
+          return data;
         });
-      }
+      });
+  }
+
+  function transportMessage(error) {
+    if (error && error.status) return error.message || "Server menolak permintaan.";
+    return "Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.";
+  }
+
+  function uploadErrorMessage(error) {
+    if (error && error.status) return "Gambar gagal diunggah: " + (error.message || "server menolak file.");
+    return "Gambar gagal diunggah. Periksa koneksi internet lalu coba lagi.";
+  }
+
+  /* ---------------- state sync ---------------- */
+
+  function applyPayload(payload, forceNotify) {
+    var next = normalise(payload);
+    var changed = JSON.stringify(next) !== JSON.stringify(state);
+    state = next;
+    if (changed || forceNotify) {
+      document.dispatchEvent(new CustomEvent("rle:change", { detail: clone(state) }));
     }
+    return changed;
   }
 
-  function save() {
-    persist();
-    document.dispatchEvent(new CustomEvent("rle:change", { detail: clone(state) }));
-    return state;
+  function refresh() {
+    if (inFlightRefresh) return inFlightRefresh;
+    var seqAtStart = writeSeq;
+    var sentToken = currentToken();
+    inFlightRefresh = rpc("rle_site_state", { p_token: sentToken }).then(
+      function (payload) {
+        if (seqAtStart === writeSeq) {
+          if (sentToken && payload && payload.authenticated === false) {
+            expireSession();
+          }
+          applyPayload(payload, false);
+          syncError = "";
+        }
+        return state;
+      },
+      function (error) {
+        syncError = transportMessage(error);
+        throw error;
+      }
+    );
+    inFlightRefresh.then(
+      function () {
+        inFlightRefresh = null;
+      },
+      function () {
+        inFlightRefresh = null;
+      }
+    );
+    return inFlightRefresh;
   }
 
-  function addActivity(text, type) {
-    state.activity.unshift({
-      id: uid("a"),
-      text: text,
-      type: type || "system",
-      at: new Date().toISOString(),
+  function startSync() {
+    if (syncStarted) return;
+    syncStarted = true;
+    window.setInterval(function () {
+      if (document.visibilityState === "hidden") return;
+      refresh().catch(function () {});
+    }, SYNC_INTERVAL);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") refresh().catch(function () {});
     });
-    state.activity = state.activity.slice(0, 40);
+    window.addEventListener("focus", function () {
+      refresh().catch(function () {});
+    });
+    window.addEventListener("online", function () {
+      refresh().catch(function () {});
+    });
   }
 
   /* ---------------- queries ---------------- */
 
   function getTruck(id) {
-    return state.trucks.find(function (truck) {
-      return truck.id === id;
-    }) || null;
+    return (
+      state.trucks.find(function (truck) {
+        return truck.id === id;
+      }) || null
+    );
   }
 
   function getCreator(id) {
-    return state.creators.find(function (creator) {
-      return creator.id === id;
-    }) || null;
+    return (
+      state.creators.find(function (creator) {
+        return creator.id === id;
+      }) || null
+    );
   }
 
   function getLivery(id) {
-    return state.liveries.find(function (livery) {
-      return livery.id === id;
-    }) || null;
+    return (
+      state.liveries.find(function (livery) {
+        return livery.id === id;
+      }) || null
+    );
+  }
+
+  function hasPassword(livery) {
+    return Boolean(livery && (livery.password || livery.hasPassword));
   }
 
   function creatorLiveryCount(creatorId) {
@@ -142,9 +246,7 @@
   }
 
   function stats() {
-    var activePasswords = state.liveries.filter(function (livery) {
-      return Boolean(livery.password);
-    }).length;
+    var activePasswords = state.liveries.filter(hasPassword).length;
     return {
       liveries: state.liveries.length,
       trucks: state.trucks.length,
@@ -161,60 +263,93 @@
       var raw = window.localStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       var session = JSON.parse(raw);
-      if (!session || (session.role !== "admin" && session.role !== "member")) return null;
+      if (!session || (session.role !== "admin" && session.role !== "member") || !session.token) return null;
       return session;
     } catch (error) {
       return null;
     }
   }
 
-  function setSession(session) {
+  function writeSession(session) {
     try {
-      window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      else window.localStorage.removeItem(SESSION_KEY);
     } catch (error) {
       /* session is a nicety; the app still works for this page load */
     }
+  }
+
+  function currentToken() {
+    var session = getSession();
+    return session && session.token ? session.token : null;
+  }
+
+  function stripSecrets() {
+    state.branding.adminUser = "";
+    state.branding.adminPass = "";
+    (state.liveries || []).forEach(function (livery) {
+      livery.hasPassword = Boolean(livery.hasPassword || livery.password);
+      livery.password = "";
+    });
+    state = normalise(state);
+  }
+
+  function expireSession() {
+    writeSession(null);
+    stripSecrets();
+    document.dispatchEvent(new CustomEvent("rle:change", { detail: clone(state) }));
+    document.dispatchEvent(new CustomEvent("rle:session", { detail: null }));
+  }
+
+  function finishLogin(res) {
+    if (!res || !res.ok) return { ok: false, message: (res && res.message) || "Login gagal." };
+    var previousToken = currentToken();
+    var session = Object.assign({}, res.session, { token: res.token });
+    writeSession(session);
+    writeSeq += 1;
+    if (res.state) applyPayload(res.state, true);
+    if (previousToken && previousToken !== session.token) {
+      rpc("rle_site_logout", { p_token: previousToken }).catch(function () {});
+    }
     document.dispatchEvent(new CustomEvent("rle:session", { detail: session }));
-    return session;
+    return { ok: true, session: session };
   }
 
   function loginAdmin(username, password) {
-    var user = String(username || "").trim().toLowerCase();
-    var expectedUser = String(state.branding.adminUser || "").trim().toLowerCase();
-    if (user !== expectedUser || String(password || "") !== String(state.branding.adminPass || "")) {
-      return { ok: false, message: "Username atau password admin tidak cocok." };
-    }
-    return {
-      ok: true,
-      session: setSession({ role: "admin", name: "Admin RLE", at: new Date().toISOString() }),
-    };
+    return rpc("rle_site_admin_login", {
+      p_user: String(username || ""),
+      p_pass: String(password || ""),
+    }).then(finishLogin, function (error) {
+      return { ok: false, message: transportMessage(error) };
+    });
   }
 
   function loginMember(name, confirmed) {
-    var handle = String(name || "").trim().replace(/^@/, "");
+    var handle = String(name || "")
+      .trim()
+      .replace(/^@/, "");
     if (handle.length < 2) {
-      return { ok: false, message: "Isi nama Discord kamu, minimal 2 karakter." };
+      return Promise.resolve({ ok: false, message: "Isi nama Discord kamu, minimal 2 karakter." });
     }
     if (!confirmed) {
-      return { ok: false, message: "Centang konfirmasi bahwa kamu sudah bergabung di Discord RLE." };
+      return Promise.resolve({ ok: false, message: "Centang konfirmasi bahwa kamu sudah bergabung di Discord RLE." });
     }
-    return {
-      ok: true,
-      session: setSession({
-        role: "member",
-        name: handle,
-        at: new Date().toISOString(),
-      }),
-    };
+    return rpc("rle_site_member_login", { p_name: handle }).then(finishLogin, function (error) {
+      return { ok: false, message: transportMessage(error) };
+    });
   }
 
   function logout() {
-    try {
-      window.localStorage.removeItem(SESSION_KEY);
-    } catch (error) {
-      /* ignore */
-    }
+    var session = getSession();
+    writeSession(null);
+    writeSeq += 1;
+    stripSecrets();
+    document.dispatchEvent(new CustomEvent("rle:change", { detail: clone(state) }));
     document.dispatchEvent(new CustomEvent("rle:session", { detail: null }));
+    if (session && session.token) {
+      rpc("rle_site_logout", { p_token: session.token }).catch(function () {});
+    }
+    refresh().catch(function () {});
   }
 
   function isAdmin(session) {
@@ -225,169 +360,268 @@
     return Boolean(session && (session.role === "admin" || session.role === "member"));
   }
 
+  /* ---------------- uploads + admin calls ---------------- */
+
+  function dataUrlToBlob(dataUrl) {
+    var match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/i.exec(dataUrl);
+    if (!match) throw new Error("Data gambar tidak valid.");
+    var mime = match[1] || "image/png";
+    var content = match[3] || "";
+    if (match[2]) {
+      var binary = window.atob(content);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    var decoded = decodeURIComponent(content);
+    var textBytes = new Uint8Array(decoded.length);
+    for (var j = 0; j < decoded.length; j += 1) textBytes[j] = decoded.charCodeAt(j);
+    return new Blob([textBytes], { type: mime });
+  }
+
+  function uploadImage(value, folder) {
+    var source = String(value || "");
+    if (!source) return Promise.resolve("");
+    if (!/^data:/i.test(source)) return Promise.resolve(source);
+    var blob;
+    try {
+      blob = dataUrlToBlob(source);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    var mime = blob.type || "image/png";
+    var ext = MIME_EXT[mime] || "png";
+    var path = folder + "/" + uid("img") + "-" + Date.now().toString(36) + "." + ext;
+    return window
+      .fetch(SUPABASE_URL + "/storage/v1/object/" + STORAGE_BUCKET + "/" + path, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + SUPABASE_KEY,
+          "Content-Type": mime,
+          "cache-control": "31536000",
+          "x-upsert": "false",
+        },
+        body: blob,
+      })
+      .then(function (response) {
+        if (!response.ok) {
+          return response.text().then(function (text) {
+            var detail = "";
+            try {
+              detail = JSON.parse(text).message || "";
+            } catch (error) {
+              detail = "";
+            }
+            var err = new Error(detail || "Gambar gagal diunggah (" + response.status + ").");
+            err.status = response.status;
+            throw err;
+          });
+        }
+        return SUPABASE_URL + "/storage/v1/object/public/" + STORAGE_BUCKET + "/" + path;
+      });
+  }
+
+  function adminCall(fn, args) {
+    var session = getSession();
+    if (!isAdmin(session)) {
+      return Promise.resolve({ ok: false, unauthorized: true, message: "Sesi admin tidak ditemukan. Silakan masuk lagi." });
+    }
+    var payload = Object.assign({ p_token: session.token }, args || {});
+    return rpc(fn, payload).then(
+      function (res) {
+        if (!res || typeof res !== "object") return { ok: false, message: "Respons server tidak dikenali." };
+        if (!res.ok) {
+          if (res.unauthorized) {
+            expireSession();
+            refresh().catch(function () {});
+          }
+          return res;
+        }
+        writeSeq += 1;
+        if (res.state) applyPayload(res.state, true);
+        return res;
+      },
+      function (error) {
+        return { ok: false, message: transportMessage(error) };
+      }
+    );
+  }
+
   /* ---------------- livery actions ---------------- */
 
   function addLivery(input) {
     var name = String(input.name || "").trim();
-    if (!name) return { ok: false, message: "Nama livery wajib diisi." };
-    if (!getTruck(input.truckId)) return { ok: false, message: "Pilih truk yang valid." };
-    if (!getCreator(input.creatorId)) return { ok: false, message: "Pilih kreator yang valid." };
-
-    var livery = {
-      id: uid("l"),
-      name: name,
-      truckId: input.truckId,
-      creatorId: input.creatorId,
-      patternImage: String(input.patternImage || ""),
-      previewImage: String(input.previewImage || ""),
-      password: String(input.password || "").trim(),
-      note: String(input.note || "").trim(),
-      createdAt: new Date().toISOString(),
-    };
-    state.liveries.push(livery);
-    addActivity("Livery " + livery.name + " ditambahkan", "livery");
-    save();
-    return { ok: true, livery: livery };
+    if (!name) return Promise.resolve({ ok: false, message: "Nama livery wajib diisi." });
+    if (!getTruck(input.truckId)) return Promise.resolve({ ok: false, message: "Pilih truk yang valid." });
+    if (!getCreator(input.creatorId)) return Promise.resolve({ ok: false, message: "Pilih kreator yang valid." });
+    return Promise.all([uploadImage(input.patternImage, "liveries"), uploadImage(input.previewImage, "liveries")])
+      .then(
+        function (images) {
+          return adminCall("rle_site_livery_create", {
+            p_name: name,
+            p_truck_id: input.truckId,
+            p_creator_id: input.creatorId,
+            p_pattern_image: images[0],
+            p_preview_image: images[1],
+            p_note: String(input.note || ""),
+            p_password: String(input.password || ""),
+          });
+        },
+        function (error) {
+          return { ok: false, message: uploadErrorMessage(error) };
+        }
+      )
+      .then(function (res) {
+        if (res && res.ok) res.livery = res.id ? getLivery(res.id) : null;
+        return res;
+      });
   }
 
   function updateLivery(id, patch) {
     var livery = getLivery(id);
-    if (!livery) return { ok: false, message: "Livery tidak ditemukan." };
-    if (patch.name != null) {
-      var name = String(patch.name).trim();
-      if (!name) return { ok: false, message: "Nama livery wajib diisi." };
-      livery.name = name;
-    }
-    if (patch.truckId != null) {
-      if (!getTruck(patch.truckId)) return { ok: false, message: "Truk tidak ditemukan." };
-      livery.truckId = patch.truckId;
-    }
-    if (patch.creatorId != null) {
-      if (!getCreator(patch.creatorId)) return { ok: false, message: "Kreator tidak ditemukan." };
-      livery.creatorId = patch.creatorId;
-    }
-    ["patternImage", "previewImage", "note"].forEach(function (key) {
-      if (patch[key] != null) livery[key] = String(patch[key]);
-    });
-    addActivity("Livery " + livery.name + " diperbarui", "livery");
-    save();
-    return { ok: true, livery: livery };
+    if (!livery) return Promise.resolve({ ok: false, message: "Livery tidak ditemukan." });
+    var data = patch || {};
+    var name = data.name != null ? String(data.name).trim() : livery.name;
+    if (!name) return Promise.resolve({ ok: false, message: "Nama livery wajib diisi." });
+    var truckId = data.truckId != null ? data.truckId : livery.truckId;
+    if (!getTruck(truckId)) return Promise.resolve({ ok: false, message: "Truk tidak ditemukan." });
+    var creatorId = data.creatorId != null ? data.creatorId : livery.creatorId;
+    if (!getCreator(creatorId)) return Promise.resolve({ ok: false, message: "Kreator tidak ditemukan." });
+    var nextPattern = data.patternImage != null ? String(data.patternImage) : livery.patternImage || "";
+    var nextPreview = data.previewImage != null ? String(data.previewImage) : livery.previewImage || "";
+    var nextNote = data.note != null ? String(data.note) : livery.note || "";
+    return Promise.all([uploadImage(nextPattern, "liveries"), uploadImage(nextPreview, "liveries")])
+      .then(
+        function (images) {
+          return adminCall("rle_site_livery_update", {
+            p_id: id,
+            p_name: name,
+            p_truck_id: truckId,
+            p_creator_id: creatorId,
+            p_pattern_image: images[0],
+            p_preview_image: images[1],
+            p_note: nextNote,
+          });
+        },
+        function (error) {
+          return { ok: false, message: uploadErrorMessage(error) };
+        }
+      )
+      .then(function (res) {
+        if (res && res.ok) res.livery = getLivery(id);
+        return res;
+      });
   }
 
   function deleteLivery(id) {
-    var livery = getLivery(id);
-    if (!livery) return { ok: false, message: "Livery tidak ditemukan." };
-    state.liveries = state.liveries.filter(function (item) {
-      return item.id !== id;
-    });
-    addActivity("Livery " + livery.name + " dihapus", "livery");
-    save();
-    return { ok: true };
+    if (!getLivery(id)) return Promise.resolve({ ok: false, message: "Livery tidak ditemukan." });
+    return adminCall("rle_site_livery_delete", { p_id: id });
   }
 
   function setLiveryPassword(id, password) {
-    var livery = getLivery(id);
-    if (!livery) return { ok: false, message: "Livery tidak ditemukan." };
-    var next = String(password || "").trim();
-    var had = Boolean(livery.password);
-    livery.password = next;
-    var message;
-    if (next && had) message = "Password " + livery.name + " diperbarui";
-    else if (next) message = "Password " + livery.name + " ditambahkan";
-    else message = "Password " + livery.name + " dihapus";
-    addActivity(message, "password");
-    save();
-    return { ok: true, livery: livery };
+    if (!getLivery(id)) return Promise.resolve({ ok: false, message: "Livery tidak ditemukan." });
+    return adminCall("rle_site_livery_password", { p_id: id, p_password: String(password || "") }).then(function (res) {
+      if (res && res.ok) res.livery = getLivery(id);
+      return res;
+    });
   }
 
   /* ---------------- creator actions ---------------- */
 
   function addCreator(input) {
     var name = String(input.name || "").trim();
-    var handle = String(input.handle || "").trim().replace(/^@/, "");
-    if (!name) return { ok: false, message: "Nama kreator wajib diisi." };
-    if (!handle) return { ok: false, message: "Username kreator wajib diisi." };
+    var handle = String(input.handle || "")
+      .trim()
+      .replace(/^@/, "");
+    if (!name) return Promise.resolve({ ok: false, message: "Nama kreator wajib diisi." });
+    if (!handle) return Promise.resolve({ ok: false, message: "Username kreator wajib diisi." });
     var duplicate = state.creators.some(function (creator) {
-      return creator.handle.toLowerCase() === handle.toLowerCase();
+      return String(creator.handle || "").toLowerCase() === handle.toLowerCase();
     });
-    if (duplicate) return { ok: false, message: "Username itu sudah dipakai kreator lain." };
-    var creator = {
-      id: uid("c"),
-      name: name,
-      handle: handle,
-      role: String(input.role || "Livery artist").trim() || "Livery artist",
-      note: String(input.note || "").trim(),
-    };
-    state.creators.push(creator);
-    addActivity("Kreator " + creator.name + " bergabung", "creator");
-    save();
-    return { ok: true, creator: creator };
+    if (duplicate) return Promise.resolve({ ok: false, message: "Username itu sudah dipakai kreator lain." });
+    return adminCall("rle_site_creator_create", {
+      p_name: name,
+      p_handle: handle,
+      p_role: String(input.role || "Livery artist").trim() || "Livery artist",
+      p_note: String(input.note || ""),
+    }).then(function (res) {
+      if (res && res.ok) res.creator = res.id ? getCreator(res.id) : null;
+      return res;
+    });
   }
 
   function updateCreator(id, input) {
     var creator = getCreator(id);
-    if (!creator) return { ok: false, message: "Kreator tidak ditemukan." };
-    var name = String(input.name != null ? input.name : creator.name).trim();
-    var handle = String(input.handle != null ? input.handle : creator.handle).trim().replace(/^@/, "");
-    if (!name) return { ok: false, message: "Nama kreator wajib diisi." };
-    if (!handle) return { ok: false, message: "Username kreator wajib diisi." };
+    if (!creator) return Promise.resolve({ ok: false, message: "Kreator tidak ditemukan." });
+    var data = input || {};
+    var name = String(data.name != null ? data.name : creator.name).trim();
+    var handle = String(data.handle != null ? data.handle : creator.handle)
+      .trim()
+      .replace(/^@/, "");
+    if (!name) return Promise.resolve({ ok: false, message: "Nama kreator wajib diisi." });
+    if (!handle) return Promise.resolve({ ok: false, message: "Username kreator wajib diisi." });
     var duplicate = state.creators.some(function (other) {
-      return other.id !== id && other.handle.toLowerCase() === handle.toLowerCase();
+      return other.id !== id && String(other.handle || "").toLowerCase() === handle.toLowerCase();
     });
-    if (duplicate) return { ok: false, message: "Username itu sudah dipakai kreator lain." };
-    creator.name = name;
-    creator.handle = handle;
-    creator.role = String(input.role != null ? input.role : creator.role).trim() || "Livery artist";
-    creator.note = String(input.note != null ? input.note : creator.note).trim();
-    addActivity("Data kreator " + creator.name + " diperbarui", "creator");
-    save();
-    return { ok: true, creator: creator };
+    if (duplicate) return Promise.resolve({ ok: false, message: "Username itu sudah dipakai kreator lain." });
+    return adminCall("rle_site_creator_update", {
+      p_id: id,
+      p_name: name,
+      p_handle: handle,
+      p_role: String(data.role != null ? data.role : creator.role).trim() || "Livery artist",
+      p_note: String(data.note != null ? data.note : creator.note || ""),
+    }).then(function (res) {
+      if (res && res.ok) res.creator = getCreator(id);
+      return res;
+    });
   }
 
   function deleteCreator(id) {
     var creator = getCreator(id);
-    if (!creator) return { ok: false, message: "Kreator tidak ditemukan." };
+    if (!creator) return Promise.resolve({ ok: false, message: "Kreator tidak ditemukan." });
     var count = creatorLiveryCount(id);
     if (count > 0) {
-      return {
+      return Promise.resolve({
         ok: false,
         message: creator.name + " masih memegang " + count + " livery. Pindahkan livery ke kreator lain sebelum menghapus.",
-      };
+      });
     }
-    state.creators = state.creators.filter(function (item) {
-      return item.id !== id;
-    });
-    addActivity("Kreator " + creator.name + " dihapus", "creator");
-    save();
-    return { ok: true };
+    return adminCall("rle_site_creator_delete", { p_id: id });
   }
 
   /* ---------------- branding / admin ---------------- */
 
   function updateBranding(patch) {
-    Object.assign(state.branding, patch);
-    addActivity("Identitas situs diperbarui", "branding");
-    save();
-    return { ok: true };
+    var data = patch || {};
+    var hasLogo = Object.prototype.hasOwnProperty.call(data, "logo");
+    var hasSlogan = Object.prototype.hasOwnProperty.call(data, "slogan");
+    var hasInvite = Object.prototype.hasOwnProperty.call(data, "discordInvite");
+    var logoPromise = hasLogo ? uploadImage(String(data.logo || ""), "branding") : Promise.resolve(null);
+    return logoPromise
+      .then(
+        function (logoUrl) {
+          return adminCall("rle_site_branding_update", {
+            p_logo: hasLogo ? logoUrl : null,
+            p_slogan: hasSlogan ? String(data.slogan || "") : null,
+            p_invite: hasInvite ? String(data.discordInvite || "") : null,
+          });
+        },
+        function (error) {
+          return { ok: false, message: uploadErrorMessage(error) };
+        }
+      );
   }
 
   function changeAdminPassword(current, next) {
-    if (String(current || "") !== String(state.branding.adminPass || "")) {
-      return { ok: false, message: "Password admin saat ini tidak cocok." };
-    }
-    if (String(next || "").length < 6) {
-      return { ok: false, message: "Password baru minimal 6 karakter." };
-    }
-    state.branding.adminPass = String(next);
-    addActivity("Password admin diperbarui", "branding");
-    save();
-    return { ok: true };
+    return adminCall("rle_site_admin_password", {
+      p_current: String(current || ""),
+      p_next: String(next || ""),
+    });
   }
 
   function resetDemo() {
-    state = makeInitialState();
-    save();
-    return state;
+    return adminCall("rle_site_reset", {});
   }
 
   /* ---------------- formatting helpers ---------------- */
@@ -470,13 +704,29 @@
     });
   }
 
-  load();
+  /* ---------------- boot ---------------- */
+
+  refresh().then(
+    function () {
+      readyResolve(true);
+    },
+    function () {
+      readyResolve(false);
+    }
+  );
+  startSync();
 
   window.RLEStore = {
     get state() {
       return state;
     },
+    get syncError() {
+      return syncError;
+    },
+    ready: ready,
+    refresh: refresh,
     stats: stats,
+    hasPassword: hasPassword,
     getTruck: getTruck,
     getCreator: getCreator,
     getLivery: getLivery,
@@ -499,8 +749,6 @@
     updateBranding: updateBranding,
     changeAdminPassword: changeAdminPassword,
     resetDemo: resetDemo,
-    addActivity: addActivity,
-    save: save,
     uid: uid,
     esc: esc,
     initials: initials,

@@ -218,7 +218,7 @@
   /* ---------------- livery collection ---------------- */
 
   function passwordStatus(livery) {
-    if (!livery.password) {
+    if (!S.hasPassword(livery)) {
       return { className: "tag-warning", label: "Belum ada password", icon: "key" };
     }
     if (S.canViewPasswords(S.getSession())) {
@@ -271,9 +271,10 @@
         if (!truck) return "";
         var status = passwordStatus(livery);
         var canSee = S.canViewPasswords(session);
-        var locked = Boolean(livery.password) && !canSee;
+        var hasPassword = S.hasPassword(livery);
+        var locked = hasPassword && !canSee;
         var passwordButton;
-        if (!livery.password) {
+        if (!hasPassword) {
           passwordButton =
             '<button class="btn btn-outline btn-sm" type="button" disabled aria-label="Password livery ini belum tersedia">Belum dirilis</button>';
         } else if (locked) {
@@ -447,7 +448,7 @@
     }
 
     function passwordMarkup(showPlain) {
-      if (!livery.password) {
+      if (!S.hasPassword(livery)) {
         return (
           '<div class="password-box is-empty">' +
           '<div class="password-box-head">' +
@@ -955,7 +956,8 @@
     renderLiveryFilter();
   }
 
-  function boot() {
+  function boot(loaded) {
+    booted = true;
     UI.applyBranding();
     renderHero();
     renderBrandFilters();
@@ -971,6 +973,13 @@
     collectParallax();
     setupParallaxListeners();
     requestParallax();
+    if (loaded === false) {
+      UI.toast({
+        title: "Data situs belum termuat",
+        message: "Kamu sedang melihat data bawaan karena server tidak bisa dihubungi. Periksa koneksi lalu muat ulang halaman.",
+        type: "error",
+      });
+    }
   }
 
   function setupParallaxListeners() {
@@ -993,18 +1002,20 @@
     }
   }
 
+  var booted = false;
+
+  document.addEventListener("rle:change", function () {
+    if (booted) renderAll();
+  });
+
   document.addEventListener("rle:session", function () {
     updateSessionUI();
     renderLiveries();
   });
 
   window.addEventListener("pageshow", function (event) {
-    if (event.persisted) renderAll();
+    if (event.persisted && booted) renderAll();
   });
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
+  S.ready.then(boot);
 })();

@@ -329,7 +329,7 @@
       "<div><strong>Password ada di Discord</strong><p>" +
       (hasInvite
         ? "Join server RLE, lalu verifikasi handle Discord kamu untuk membuka password."
-        : "Admin belum memasang tautan undangan. Alur verifikasi tetap bisa dicoba dalam mode demo.") +
+        : "Admin belum memasang tautan undangan Discord. Verifikasi username tetap bisa dilakukan untuk membuka akses member.") +
       "</p></div></div>" +
       (hasInvite
         ? '<a class="btn btn-primary btn-block" href="' +
@@ -349,7 +349,7 @@
       '<label class="check join-check"><input type="checkbox" id="joinConfirm" name="confirm"> <span>' +
       (hasInvite
         ? "Saya sudah bergabung di server Discord RLE dan menyetujui password tidak dibagikan ulang."
-        : "Saya paham ini simulasi verifikasi untuk demo dan password hanya untuk kru RLE.") +
+        : "Saya paham password hanya untuk kru RLE dan tidak akan dibagikan ulang.") +
       "</span></label>" +
       '<div class="form-error" id="joinError" role="alert">' +
       icon("alert", 15) +
@@ -358,7 +358,7 @@
       icon("unlock", 16) +
       " Verifikasi dan buka akses</button>" +
       "</form>" +
-      '<p class="join-fineprint">Verifikasi demo berjalan di browser ini. Untuk produksi, sambungkan Discord OAuth di server.</p>' +
+      '<p class="join-fineprint">Sesi akses disimpan di perangkat ini. Password hanya untuk kru RLE, jangan dibagikan ke luar komunitas.</p>' +
       "</div>";
 
     openModal({
@@ -372,21 +372,27 @@
           event.preventDefault();
           var handle = panel.querySelector("#joinHandle").value;
           var confirmed = panel.querySelector("#joinConfirm").checked;
-          var result = window.RLEStore.loginMember(handle, confirmed);
-          if (!result.ok) {
-            error.querySelector("span").textContent = result.message;
-            error.classList.add("is-visible");
-            panel.querySelector("#joinHandle").setAttribute("aria-invalid", "true");
-            error.scrollIntoView({ block: "nearest" });
-            return;
-          }
-          closeModal();
-          toast({
-            title: "Akses member aktif",
-            message: "Password livery sekarang bisa dibuka. Jangan bagikan ke luar kru.",
-            type: "success",
+          var submitButton = form.querySelector('button[type="submit"]');
+          if (submitButton && submitButton.disabled) return;
+          if (submitButton) submitButton.disabled = true;
+          error.classList.remove("is-visible");
+          window.RLEStore.loginMember(handle, confirmed).then(function (result) {
+            if (submitButton) submitButton.disabled = false;
+            if (!result.ok) {
+              error.querySelector("span").textContent = result.message;
+              error.classList.add("is-visible");
+              panel.querySelector("#joinHandle").setAttribute("aria-invalid", "true");
+              error.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            closeModal();
+            toast({
+              title: "Akses member aktif",
+              message: "Password livery sekarang bisa dibuka. Jangan bagikan ke luar kru.",
+              type: "success",
+            });
+            if (opts.onDone) opts.onDone(result.session);
           });
-          if (opts.onDone) opts.onDone(result.session);
         });
       },
     });
